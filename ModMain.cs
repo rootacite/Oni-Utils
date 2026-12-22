@@ -1,0 +1,113 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using KMod;
+using TMPro;
+using UnityEngine;
+
+namespace OniUtils
+{
+    public class ModMain : UserMod2
+    {
+        public override void OnLoad(Harmony harmony)
+        {
+            base.OnLoad(harmony);
+            Strings.Add(TransferArmNoMinionPickup.TitleKey, "拾取限制");
+            ExtendedConduitBridgeRegistry.RegisterStrings();
+            Debug.Log("[Oni-Utils] Loaded and Harmony patches applied!");
+        }
+
+        public override void OnAllModsLoaded(Harmony harmony, IReadOnlyList<Mod> mods)
+        {
+            base.OnAllModsLoaded(harmony, mods);
+            FoodCardTintHelper.TryPatchBetterInfoCards(harmony);
+        }
+    }
+
+    [HarmonyPatch(typeof(TopLeftControlScreen), "OnActivate")]
+    public static class TopLeftControlScreen_OnActivate_Patch
+    {
+        public static void Postfix(TopLeftControlScreen __instance)
+        {
+            LocText loc = Traverse.Create(__instance).Field("locText").GetValue<LocText>();
+            if (loc != null)
+            {
+                CircuitPowerChartPanel.SetFontHint(loc.font);
+                CircuitPowerOverlayView.SetFontHint(loc.font);
+                PriorityStatsPanel.SetFontHint(loc.font);
+                PriorityOverlayView.SetFontHint(loc.font);
+                ConduitFlowOverlayView.SetFontHint(loc.font);
+                WireRebuildPanel.SetFontHint(loc.font);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(TopLeftControlScreen), "OnForcedCleanUp")]
+    public static class TopLeftControlScreen_OnForcedCleanUp_Patch
+    {
+        public static void Prefix()
+        {
+            CircuitPowerChartPanel.Destroy();
+            CircuitPowerOverlayView.Destroy();
+            PowerDensityHeatmap.ClearCache();
+            PrioritySortController.Reset();
+            PriorityStatsPanel.Destroy();
+            PriorityOverlayView.Destroy();
+            PriorityDagManager.ClearAll();
+            TransferArmPickupRestrictManager.ClearAll();
+            ConduitPathwayTracker.Reset();
+            ConduitFlowOverlayView.Destroy();
+            WireNetworkTracker.Reset();
+            WireNetworkOverlayView.Destroy();
+            WireRebuildPanel.Destroy();
+        }
+    }
+
+    [HarmonyPatch(typeof(CameraController), nameof(CameraController.OnKeyDown))]
+    public static class CameraController_OnKeyDown_Patch
+    {
+        public static bool Prefix(KButtonEvent e)
+        {
+            if (e != null
+                && (CircuitPowerChartPanel.IsPointerOverChart() || PriorityStatsPanel.IsPointerOverPanel() || WireRebuildPanel.IsPointerOverPanel())
+                && (e.IsAction(Action.ZoomIn) || e.IsAction(Action.ZoomOut)))
+            {
+                e.TryConsume(e.GetAction());
+                return false;
+            }
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(SelectTool), nameof(SelectTool.Select))]
+    public static class SelectTool_Select_Patch
+    {
+        public static void Postfix()
+        {
+            CircuitPowerChartPanel.RefreshVisibility();
+            WireRebuildPanel.NotifyLayoutContextChanged();
+            ConduitPathwayTracker.RefreshSelection();
+        }
+    }
+
+    [HarmonyPatch(typeof(SpeedControlScreen), nameof(SpeedControlScreen.Pause))]
+    public static class SpeedControlScreen_Pause_Patch
+    {
+        public static void Postfix()
+        {
+            CircuitPowerChartPanel.RefreshVisibility();
+            WireRebuildPanel.NotifyLayoutContextChanged();
+            ConduitPathwayTracker.RefreshSelection();
+        }
+    }
+
+    [HarmonyPatch(typeof(SpeedControlScreen), nameof(SpeedControlScreen.Unpause))]
+    public static class SpeedControlScreen_Unpause_Patch
+    {
+        public static void Postfix()
+        {
+            CircuitPowerChartPanel.RefreshVisibility();
+            WireRebuildPanel.NotifyLayoutContextChanged();
+            ConduitPathwayTracker.RefreshSelection();
+        }
+    }
+}
