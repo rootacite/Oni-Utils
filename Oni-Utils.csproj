@@ -5,6 +5,7 @@
     <RootNamespace>OniUtils</RootNamespace>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <ONI_Managed>/home/acite/.local/share/Steam/steamapps/common/OxygenNotIncluded/OxygenNotIncluded_Data/Managed</ONI_Managed>
     <ONI_DevModDir>$(HOME)/.config/unity3d/Klei/Oxygen Not Included/mods/Dev/$(AssemblyName)</ONI_DevModDir>
   </PropertyGroup>

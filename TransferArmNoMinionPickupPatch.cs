@@ -7,31 +7,95 @@ using UnityEngine;
 
 namespace OniUtils
 {
+    public enum RestrictedDeviceKind
+    {
+        TransferArm,
+        ObjectDispenser,
+        SolidVent,
+        SweepBotStation
+    }
+
     /// <summary>
-    /// Attached to SolidTransferArm (Auto-Sweeper). Adds a native Checkbox SideScreen toggle:
-    /// when enabled, floor debris within the sweeper's reachable range cannot be picked up by Duplicants,
-    /// while items inside containers (Storage Bins, Fridges, Loaders, etc.) remain unaffected.
+    /// Attached to buildings that automatically pick up or drop debris:
+    ///   - SolidTransferArm (Auto-Sweeper): reachable pickup range
+    ///   - ObjectDispenser (Automatic Dispenser): 3x3 around drop offset cell
+    ///   - SolidVent (Conveyor Chute / SolidConduitDropper): 3x3 around building cell
+    ///   - SweepBotStation (Sweepy Dock): same-floor walkable patrol line (up to 32 tiles each side)
+    /// Adds a native Checkbox SideScreen toggle: when enabled, floor debris within the building's
+    /// range cannot be picked up by Duplicants, while items inside containers remain unaffected.
+    /// NOTE: Class name and serialized field name are intentionally preserved for save compatibility.
     /// </summary>
     [SerializationConfig(KSerialization.MemberSerialization.OptIn)]
     public class TransferArmNoMinionPickup : KMonoBehaviour, ICheckboxControl, ISaveLoadable
     {
         public const string TitleKey = "STRINGS.ONIUTILS.SIDESCREEN.TRANSFERARM_NOMINION_TITLE";
+        private const int SweepBotMaxProbeRadiusX = 32;
+        private const float SweepBotRefreshIntervalSeconds = 2f;
 
         [MyCmpGet]
         private SolidTransferArm transferArm = null;
 
+        [MyCmpGet]
+        private ObjectDispenser objectDispenser = null;
+
+        [MyCmpGet]
+        private SolidConduitDropper solidConduitDropper = null;
+
+        [MyCmpGet]
+        private SweepBotStation sweepBotStation = null;
+
+        [MyCmpGet]
+        private Rotatable rotatable = null;
+
         [KSerialization.Serialize]
         private bool blockMinionDebrisPickup;
 
+        private SchedulerHandle sweepBotRefreshHandle;
+        private readonly HashSet<int> cachedSweepCells = new HashSet<int>();
+
         public bool BlockMinionDebrisPickup => blockMinionDebrisPickup;
+
+        public RestrictedDeviceKind DeviceKind
+        {
+            get
+            {
+                if (transferArm != null) return RestrictedDeviceKind.TransferArm;
+                if (objectDispenser != null) return RestrictedDeviceKind.ObjectDispenser;
+                if (solidConduitDropper != null) return RestrictedDeviceKind.SolidVent;
+                if (sweepBotStation != null) return RestrictedDeviceKind.SweepBotStation;
+                return RestrictedDeviceKind.TransferArm;
+            }
+        }
 
         public string CheckboxTitleKey => TitleKey;
         public string CheckboxLabel => "禁止复制人拾取范围内碎片";
-        public string CheckboxTooltip => "开启后，该自动清扫器可达范围内的地面物品碎片将禁止复制人捡拾，但储物箱等容器内的物品不受影响。";
+
+        public string CheckboxTooltip
+        {
+            get
+            {
+                switch (DeviceKind)
+                {
+                    case RestrictedDeviceKind.ObjectDispenser:
+                        return "开启后，该自动卸物箱排放口周围 3×3 范围内的地面物品碎片将禁止复制人捡拾，但储物箱等容器内的物品不受影响。";
+                    case RestrictedDeviceKind.SolidVent:
+                        return "开启后，该轨道滑槽周围 3×3 范围内的地面物品碎片将禁止复制人捡拾，但储物箱等容器内的物品不受影响。";
+                    case RestrictedDeviceKind.SweepBotStation:
+                        return "开启后，该扫扫机基站同层可巡逻地面（遇墙或断崖止步，单侧最远 32 格）上的地面物品碎片将禁止复制人捡拾，扫扫机自身与储物箱内物品不受影响。";
+                    default:
+                        return "开启后，该自动清扫器可达范围内的地面物品碎片将禁止复制人捡拾，但储物箱等容器内的物品不受影响。";
+                }
+            }
+        }
 
         private static readonly Action<object, object> OnCopySettingsDelegate = (object component, object data) =>
         {
             ((TransferArmNoMinionPickup)component).OnCopySettings(data);
+        };
+
+        private static readonly Action<object> SweepBotRefreshCallbackDelegate = (object context) =>
+        {
+            ((TransferArmNoMinionPickup)context).OnSweepBotRefreshTick();
         };
 
         protected override void OnPrefabInit()
@@ -44,10 +108,12 @@ namespace OniUtils
         {
             base.OnSpawn();
             TransferArmPickupRestrictManager.Register(this);
+            UpdateSweepBotRefreshSchedule();
         }
 
         protected override void OnCleanUp()
         {
+            ClearSweepBotRefreshSchedule();
             TransferArmPickupRestrictManager.Unregister(this);
             base.OnCleanUp();
         }
@@ -73,6 +139,7 @@ namespace OniUtils
             }
 
             blockMinionDebrisPickup = value;
+            UpdateSweepBotRefreshSchedule();
             TransferArmPickupRestrictManager.RebuildSnapshot();
 
             if (blockMinionDebrisPickup)
@@ -83,7 +150,92 @@ namespace OniUtils
             }
         }
 
+        private void UpdateSweepBotRefreshSchedule()
+        {
+            ClearSweepBotRefreshSchedule();
+            if (DeviceKind != RestrictedDeviceKind.SweepBotStation || !blockMinionDebrisPickup)
+            {
+                cachedSweepCells.Clear();
+                return;
+            }
+
+            cachedSweepCells.Clear();
+            CollectSweepBotCells(cachedSweepCells);
+            if (GameScheduler.Instance != null)
+            {
+                sweepBotRefreshHandle = GameScheduler.Instance.Schedule(
+                    "SweepBotRestrictRefresh",
+                    SweepBotRefreshIntervalSeconds,
+                    SweepBotRefreshCallbackDelegate,
+                    this);
+            }
+        }
+
+        private void ClearSweepBotRefreshSchedule()
+        {
+            if (sweepBotRefreshHandle.IsValid)
+            {
+                sweepBotRefreshHandle.ClearScheduler();
+            }
+        }
+
+        private void OnSweepBotRefreshTick()
+        {
+            if (this == null || !blockMinionDebrisPickup || DeviceKind != RestrictedDeviceKind.SweepBotStation)
+            {
+                return;
+            }
+
+            HashSet<int> currentCells = new HashSet<int>();
+            CollectSweepBotCells(currentCells);
+            if (!cachedSweepCells.SetEquals(currentCells))
+            {
+                HashSet<int> newlyAdded = new HashSet<int>(currentCells);
+                newlyAdded.ExceptWith(cachedSweepCells);
+
+                cachedSweepCells.Clear();
+                foreach (int c in currentCells)
+                {
+                    cachedSweepCells.Add(c);
+                }
+
+                TransferArmPickupRestrictManager.RebuildSnapshot();
+                if (newlyAdded.Count > 0)
+                {
+                    TransferArmPickupRestrictManager.InterruptMinionsFetchingInCells(newlyAdded);
+                }
+            }
+
+            if (GameScheduler.Instance != null)
+            {
+                sweepBotRefreshHandle = GameScheduler.Instance.Schedule(
+                    "SweepBotRestrictRefresh",
+                    SweepBotRefreshIntervalSeconds,
+                    SweepBotRefreshCallbackDelegate,
+                    this);
+            }
+        }
+
         public void CollectReachableCells(HashSet<int> outCells)
+        {
+            switch (DeviceKind)
+            {
+                case RestrictedDeviceKind.ObjectDispenser:
+                    CollectObjectDispenserCells(outCells);
+                    break;
+                case RestrictedDeviceKind.SolidVent:
+                    Collect3x3Cells(Grid.PosToCell(this), outCells);
+                    break;
+                case RestrictedDeviceKind.SweepBotStation:
+                    CollectSweepBotCells(outCells);
+                    break;
+                default:
+                    CollectTransferArmCells(outCells);
+                    break;
+            }
+        }
+
+        private void CollectTransferArmCells(HashSet<int> outCells)
         {
             int originCell = Grid.PosToCell(this);
             if (!Grid.IsValidCell(originCell))
@@ -96,8 +248,18 @@ namespace OniUtils
 
             for (int y = oy - range; y <= oy + range; y++)
             {
+                if (y < 0 || y >= Grid.HeightInCells)
+                {
+                    continue;
+                }
+
                 for (int x = ox - range; x <= ox + range; x++)
                 {
+                    if (x < 0 || x >= Grid.WidthInCells)
+                    {
+                        continue;
+                    }
+
                     int c = Grid.XYToCell(x, y);
                     if (Grid.IsValidCell(c) && Grid.IsPhysicallyAccessible(ox, oy, x, y, blocking_tile_visible: true))
                     {
@@ -105,6 +267,116 @@ namespace OniUtils
                     }
                 }
             }
+        }
+
+        private void CollectObjectDispenserCells(HashSet<int> outCells)
+        {
+            int originCell = Grid.PosToCell(this);
+            if (!Grid.IsValidCell(originCell))
+            {
+                return;
+            }
+
+            CellOffset dropOffset = objectDispenser != null ? objectDispenser.dropOffset : new CellOffset(1, 0);
+            if (rotatable != null)
+            {
+                dropOffset = rotatable.GetRotatedCellOffset(dropOffset);
+            }
+
+            int dropCell = Grid.OffsetCell(originCell, dropOffset);
+            Collect3x3Cells(Grid.IsValidCell(dropCell) ? dropCell : originCell, outCells);
+        }
+
+        private static void Collect3x3Cells(int centerCell, HashSet<int> outCells)
+        {
+            if (!Grid.IsValidCell(centerCell))
+            {
+                return;
+            }
+
+            Grid.CellToXY(centerCell, out int cx, out int cy);
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                int y = cy + dy;
+                if (y < 0 || y >= Grid.HeightInCells)
+                {
+                    continue;
+                }
+
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int x = cx + dx;
+                    if (x < 0 || x >= Grid.WidthInCells)
+                    {
+                        continue;
+                    }
+
+                    int c = Grid.XYToCell(x, y);
+                    if (Grid.IsValidCell(c))
+                    {
+                        outCells.Add(c);
+                    }
+                }
+            }
+        }
+
+        private void CollectSweepBotCells(HashSet<int> outCells)
+        {
+            int originCell = Grid.PosToCell(this);
+            if (!Grid.IsValidCell(originCell))
+            {
+                return;
+            }
+
+            Grid.CellToXY(originCell, out int ox, out int oy);
+
+            // Station footprint bottom row (2x2 anchored at bottom-left)
+            for (int dx = 0; dx <= 1; dx++)
+            {
+                int bx = ox + dx;
+                if (bx >= 0 && bx < Grid.WidthInCells && oy >= 0 && oy < Grid.HeightInCells)
+                {
+                    int baseCell = Grid.XYToCell(bx, oy);
+                    if (Grid.IsValidCell(baseCell))
+                    {
+                        outCells.Add(baseCell);
+                    }
+                }
+            }
+
+            // Scan left from station left edge
+            for (int step = 1; step <= SweepBotMaxProbeRadiusX; step++)
+            {
+                int x = ox - step;
+                if (!IsSweepBotWalkable(x, oy))
+                {
+                    break;
+                }
+                outCells.Add(Grid.XYToCell(x, oy));
+            }
+
+            // Scan right from station right edge (SweepBot spawns at ox + 1)
+            for (int step = 1; step <= SweepBotMaxProbeRadiusX; step++)
+            {
+                int x = ox + 1 + step;
+                if (!IsSweepBotWalkable(x, oy))
+                {
+                    break;
+                }
+                outCells.Add(Grid.XYToCell(x, oy));
+            }
+        }
+
+        private static bool IsSweepBotWalkable(int x, int y)
+        {
+            if (x < 0 || x >= Grid.WidthInCells || y <= 0 || y >= Grid.HeightInCells)
+            {
+                return false;
+            }
+
+            int cell = Grid.XYToCell(x, y);
+            int below = Grid.XYToCell(x, y - 1);
+            return Grid.IsValidCell(cell) && !Grid.Solid[cell] && Grid.IsValidCell(below) && Grid.Solid[below];
         }
     }
 
@@ -120,7 +392,7 @@ namespace OniUtils
         public static readonly Chore.Precondition NotInRestrictedTransferArm = new Chore.Precondition
         {
             id = "OniUtils_NotInRestrictedTransferArm",
-            description = "该碎片位于禁止复制人拾取的清扫器范围内",
+            description = "该碎片位于禁止复制人拾取的设备范围内",
             sortOrder = -2,
             canExecuteOnAnyThread = true,
             fn = CheckNotRestrictedForClearable
@@ -340,10 +612,9 @@ namespace OniUtils
         }
     }
 
-    [HarmonyPatch(typeof(SolidTransferArmConfig), nameof(SolidTransferArmConfig.DoPostConfigureComplete))]
-    public static class SolidTransferArmConfig_DoPostConfigureComplete_NoMinionPatch
+    internal static class PickupRestrictAttachment
     {
-        public static void Postfix(GameObject go)
+        public static void Attach(GameObject go)
         {
             if (go != null)
             {
@@ -353,17 +624,52 @@ namespace OniUtils
         }
     }
 
+    [HarmonyPatch(typeof(SolidTransferArmConfig), nameof(SolidTransferArmConfig.DoPostConfigureComplete))]
+    public static class SolidTransferArmConfig_DoPostConfigureComplete_NoMinionPatch
+    {
+        public static void Postfix(GameObject go) => PickupRestrictAttachment.Attach(go);
+    }
+
     [HarmonyPatch(typeof(SolidTransferArm), "OnPrefabInit")]
     public static class SolidTransferArm_OnPrefabInit_NoMinionPatch
     {
-        public static void Postfix(SolidTransferArm __instance)
-        {
-            if (__instance != null && __instance.gameObject != null)
-            {
-                __instance.gameObject.AddOrGet<CopyBuildingSettings>();
-                __instance.gameObject.AddOrGet<TransferArmNoMinionPickup>();
-            }
-        }
+        public static void Postfix(SolidTransferArm __instance) => PickupRestrictAttachment.Attach(__instance?.gameObject);
+    }
+
+    [HarmonyPatch(typeof(ObjectDispenserConfig), nameof(ObjectDispenserConfig.DoPostConfigureComplete))]
+    public static class ObjectDispenserConfig_DoPostConfigureComplete_NoMinionPatch
+    {
+        public static void Postfix(GameObject go) => PickupRestrictAttachment.Attach(go);
+    }
+
+    [HarmonyPatch(typeof(ObjectDispenser), "OnPrefabInit")]
+    public static class ObjectDispenser_OnPrefabInit_NoMinionPatch
+    {
+        public static void Postfix(ObjectDispenser __instance) => PickupRestrictAttachment.Attach(__instance?.gameObject);
+    }
+
+    [HarmonyPatch(typeof(SolidVentConfig), nameof(SolidVentConfig.DoPostConfigureComplete))]
+    public static class SolidVentConfig_DoPostConfigureComplete_NoMinionPatch
+    {
+        public static void Postfix(GameObject go) => PickupRestrictAttachment.Attach(go);
+    }
+
+    [HarmonyPatch(typeof(SolidConduitDropper), "OnPrefabInit")]
+    public static class SolidConduitDropper_OnPrefabInit_NoMinionPatch
+    {
+        public static void Postfix(SolidConduitDropper __instance) => PickupRestrictAttachment.Attach(__instance?.gameObject);
+    }
+
+    [HarmonyPatch(typeof(SweepBotStationConfig), nameof(SweepBotStationConfig.DoPostConfigureComplete))]
+    public static class SweepBotStationConfig_DoPostConfigureComplete_NoMinionPatch
+    {
+        public static void Postfix(GameObject go) => PickupRestrictAttachment.Attach(go);
+    }
+
+    [HarmonyPatch(typeof(SweepBotStation), "OnPrefabInit")]
+    public static class SweepBotStation_OnPrefabInit_NoMinionPatch
+    {
+        public static void Postfix(SweepBotStation __instance) => PickupRestrictAttachment.Attach(__instance?.gameObject);
     }
 
     // Runs on GlobalJobManager worker thread: only flip a volatile flag, never mutate HashSets directly.

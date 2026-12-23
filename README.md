@@ -32,6 +32,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Insulated Tile Material Tinting](#insulated-tile-material-tinting)
   - [Metal Refinery Graphite Recipe](#metal-refinery-graphite-recipe)
   - [Standalone Cluster Rocket Engines](#standalone-cluster-rocket-engines)
+  - [Deconstructable Duplicant & Bionic Corpses](#deconstructable-duplicant--bionic-corpses)
 - [Building & Installation](#building--installation)
 - [Project Structure](#project-structure)
 - [Optional Screenshots to Capture](#optional-screenshots-to-capture)
@@ -52,7 +53,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Priorities (`P`)** | Per-world priority stats, `+/-1` global shift, tracking & off-screen arrows | `PriorityStatsAnalyzer.cs`, `PriorityStatsPanel.cs`, `PriorityOverlayView.cs` |
 | **Priorities (`P`)** | `Sort` mode DAG sequencing, WCC dynamic colors, Ctrl grouping, save persistence & duplicant continuity | `PriorityDagManager.cs`, `PrioritySortController.cs`, `PriorityManagementPatches.cs` |
 | **Logistics** | Flydo forbidden from construction supply AND priority `>= 7` errands | `FetchDroneBuildSupplyPatch.cs`, `FetchDroneMaxPriorityPatch.cs` |
-| **Logistics** | Auto-Sweeper checkbox to forbid duplicants from picking up floor debris in range | `TransferArmNoMinionPickupPatch.cs` |
+| **Logistics** | Checkbox to forbid duplicants from picking up floor debris around Auto-Sweepers, Automatic Dispensers, Conveyor Chutes & Sweepy Docks | `TransferArmNoMinionPickupPatch.cs` |
 | **Logistics** | Bulk Move-To button for matching items + parallel multi-duplicant hauling | `BulkMoveSimilarPatch.cs` |
 | **QoL** | Default player command priority raised from `5` to `7` (`Enable/Disable` preserves `> 7`) | `DefaultPriorityPatch.cs` |
 | **QoL** | Removes the "too much liquid" restriction on `MopTool` | `MopUnlimitedPatch.cs` |
@@ -60,6 +61,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Visuals** | Ceramic insulated tiles tinted sky blue; Insulation tiles tinted dark green | `InsulationTileTintPatch.cs` |
 | **Industry** | Metal Refinery recipe: `100 kg Refined Carbon -> 1 kg Graphite + 99 kg Coal` | `MetalRefineryGraphitePatch.cs` |
 | **Rocketry** | Spaced Out! cluster engines exposed in Rocketry menu & buildable without a LaunchPad | `RocketEngineBuildMenuPatch.cs` |
+| **QoL** | Dead Duplicant/Bionic corpses can be deconstructed (`[X]`) into `30 kg` Meat or `30 kg` Steel | `CorpseDeconstructablePatch.cs` |
 
 ---
 
@@ -255,17 +257,24 @@ Two independent safeguards keep Flydo focused on low-priority errands:
    - **Immediately interrupts** a Flydo mid-task if the player raises its target's priority to `7+` via `Prioritizable.SetMasterPriority`.
    - Preserves Flydo's own idle, `personalNeeds`, and `compulsory` chores.
 
-### Auto-Sweeper Floor-Debris Pickup Restriction
+### Auto-Sweeper & Auto-Pickup/Drop Floor-Debris Pickup Restriction
 
-Adds a native **`ICheckboxControl` SideScreen toggle** (`拾取限制` / "Forbid duplicants from picking up debris in range") on every Auto-Sweeper (`SolidTransferArm`):
+Adds a native **`ICheckboxControl` SideScreen toggle** (`拾取限制` / "Forbid duplicants from picking up debris in range") to buildings that automatically pick up or drop floor debris:
 
-- When enabled, duplicants are blocked from picking up **floor debris** (`storage == null`, non-`Creature`) inside that sweeper's reachable range across:
+| Building | Prefab | Restricted Range |
+| --- | --- | --- |
+| Auto-Sweeper | `SolidTransferArm` | Reachable pickup range (`pickupRange = 4`, line-of-sight) |
+| Automatic Dispenser | `ObjectDispenser` | `3×3` around its rotated drop cell (`dropOffset`) |
+| Conveyor Chute | `SolidVent` (`SolidConduitDropper`) | `3×3` around the chute cell |
+| Sweepy's Dock | `SweepBotStation` | Same-floor walkable patrol line (up to `32` tiles per side, auto-refreshes every `2 s`) |
+
+- When enabled, duplicants are blocked from picking up **floor debris** (`storage == null`, non-`Creature`) inside that building's range across:
   - `Pickupable.CouldBePickedUpByMinion`
   - `StandardChoreBase` constructor precondition
   - `FetchAreaChore.StatesInstance.Begin`
 - **Containers stay unaffected**: items inside Storage Bins, Refrigerators, Conveyor Loaders, etc. remain freely accessible to duplicants.
-- **Auto-Sweepers and Flydo are exempt** so automated logistics keep flowing.
-- Supports **`CopyBuildingSettings`** and full **save/load serialization**.
+- **Auto-Sweepers, Sweepy and Flydo are exempt** so automated logistics keep flowing.
+- Supports **`CopyBuildingSettings`** (preserving `ObjectDispenser`'s existing `StorageLocker` copy group) and full **save/load serialization** (class/field names preserved for existing saves).
 
 ![Auto-Sweeper Floor-Debris Pickup Restriction](docs/images/autosweeper_pickup_toggle.png)
 
@@ -336,6 +345,17 @@ Exposes all **8 Spaced Out! cluster rocket engines** directly in the **`Rocketry
 
 ![Standalone Cluster Rocket Engines](docs/images/rocket_engines_menu.png)
 
+### Deconstructable Duplicant & Bionic Corpses
+
+Adds a `CorpseDeconstructable` component to `BaseMinionConfig.BaseMinion` (`CorpseDeconstructablePatch.cs`) so dead duplicants and bionics can be reclaimed via the native **Deconstruct (`[X]`)** tool or the corpse's side menu button:
+
+- **Yields**:
+  - Standard Duplicant corpse → **`30 kg` Meat** (`MeatConfig.ID`)
+  - Bionic Duplicant corpse → **`30 kg` Steel** (`SimHashes.Steel`)
+- **Safety guards**: strictly ignores living duplicants and corpses currently carried or stored (`GameTags.Stored`, e.g., inside a Grave); auto-cancels the deconstruct errand if the corpse gets picked up for burial.
+- **Tool & overlay integration**: works with `DeconstructTool` (`[X]`) and `CancelTool` (`[C]`) when the `Buildings` / `ALL` filter is active (so wiring/plumbing overlays won't accidentally target corpses), honors priority settings, persists marked state across saves, and supports `InstantBuildMode`.
+- **Feedback**: displays `PendingDeconstruction`, plays the small deconstruction sound safely, applies standard falling debris velocity, and spawns a `PopFX` label for the recovered Meat/Steel.
+
 ---
 
 ## Building & Installation
@@ -400,6 +420,7 @@ Oni-Utils/
 ├── InsulationTileTintPatch.cs        # Ceramic (sky blue) & Insulation (dark green) tile tinting
 ├── MetalRefineryGraphitePatch.cs     # 100 kg Refined Carbon -> 1 kg Graphite + 99 kg Coal
 ├── RocketEngineBuildMenuPatch.cs     # Standalone cluster engines in Rocketry menu + null guards
+├── CorpseDeconstructablePatch.cs     # Deconstruct dead Duplicant (30 kg Meat) / Bionic (30 kg Steel) corpses
 ├── tools/
 │   └── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
 ├── anim/assets/                      # Generated oniutils_{liquid,gas}bridge_span{2..5} KAnims

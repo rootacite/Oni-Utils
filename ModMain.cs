@@ -59,6 +59,7 @@ namespace OniUtils
             WireNetworkTracker.Reset();
             WireNetworkOverlayView.Destroy();
             WireRebuildPanel.Destroy();
+            CorpseDeconstructable.ClearActiveList();
         }
     }
 
