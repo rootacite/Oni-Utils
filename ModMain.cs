@@ -11,8 +11,10 @@ namespace OniUtils
         public override void OnLoad(Harmony harmony)
         {
             base.OnLoad(harmony);
+            ModConfig.Load();
             Strings.Add(TransferArmNoMinionPickup.TitleKey, "拾取限制");
             ExtendedConduitBridgeRegistry.RegisterStrings();
+            GermFilterRegistry.RegisterStrings();
             Debug.Log("[Oni-Utils] Loaded and Harmony patches applied!");
         }
 
@@ -20,6 +22,8 @@ namespace OniUtils
         {
             base.OnAllModsLoaded(harmony, mods);
             FoodCardTintHelper.TryPatchBetterInfoCards(harmony);
+            DebugBridgeEndpoints.RegisterAll();
+            DebugBridgeServer.EnsureInitialized();
         }
     }
 
@@ -37,6 +41,8 @@ namespace OniUtils
                 PriorityOverlayView.SetFontHint(loc.font);
                 ConduitFlowOverlayView.SetFontHint(loc.font);
                 WireRebuildPanel.SetFontHint(loc.font);
+                DebugPlotPlantPanel.SetFontHint(loc.font);
+                SmartPriorityUI.SetFontHint(loc.font);
             }
         }
     }
@@ -60,6 +66,12 @@ namespace OniUtils
             WireNetworkOverlayView.Destroy();
             WireRebuildPanel.Destroy();
             CorpseDeconstructable.ClearActiveList();
+            PrintingPodBiasHelper.Reset();
+            BuildToolRectFillHelper.Reset();
+            DebugPlotPlantPanel.Destroy();
+            SmartPriorityManager.Reset();
+            SmartPriorityUI.Reset();
+            SmartChoreRouter.Reset();
         }
     }
 
@@ -69,7 +81,7 @@ namespace OniUtils
         public static bool Prefix(KButtonEvent e)
         {
             if (e != null
-                && (CircuitPowerChartPanel.IsPointerOverChart() || PriorityStatsPanel.IsPointerOverPanel() || WireRebuildPanel.IsPointerOverPanel())
+                && (CircuitPowerChartPanel.IsPointerOverChart() || PriorityStatsPanel.IsPointerOverPanel() || WireRebuildPanel.IsPointerOverPanel() || DebugPlotPlantPanel.IsPointerOverPanel())
                 && (e.IsAction(Action.ZoomIn) || e.IsAction(Action.ZoomOut)))
             {
                 e.TryConsume(e.GetAction());
@@ -87,6 +99,7 @@ namespace OniUtils
             CircuitPowerChartPanel.RefreshVisibility();
             WireRebuildPanel.NotifyLayoutContextChanged();
             ConduitPathwayTracker.RefreshSelection();
+            DebugPlotPlantPanel.RefreshSelection();
         }
     }
 

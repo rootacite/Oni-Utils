@@ -54,16 +54,16 @@ namespace OniUtils
 
         private static ExtendedBridgeSpec CreateSpec(string id, ConduitType type, int middleSpan, float massKg)
         {
-            int width = middleSpan + 2;
             string typeName = type == ConduitType.Liquid ? "液体" : "气体";
+            string pipingKey = type == ConduitType.Liquid ? "LIQUIDPIPING" : "GASPIPING";
             return new ExtendedBridgeSpec(
                 id,
                 type,
                 middleSpan,
                 massKg,
-                $"{middleSpan}格{typeName}管桥",
-                $"加长版{typeName}管桥，可横跨中间 {middleSpan} 格（总长 {width} 格），方便跨越并排管线与建筑。",
-                $"使一条{typeName}管道跨越中间 {middleSpan} 格的其他管道或设施（输入口与输出口之间相隔 {middleSpan} 格），且互不连通。");
+                STRINGS.UI.FormatAsLink($"{middleSpan}格{typeName}管桥", id.ToUpperInvariant()),
+                "分离的管道系统有助于防止管道内容物混合造成的建筑损坏。",
+                $"使一条{STRINGS.UI.FormatAsLink(typeName + "管道", pipingKey)}跨越中间 {middleSpan} 格的其他管道或建筑，且互不连通。\n\n可穿过墙和地面。");
         }
 
         private static Dictionary<string, ExtendedBridgeSpec> BuildLookup()

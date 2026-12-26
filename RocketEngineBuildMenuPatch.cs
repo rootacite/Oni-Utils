@@ -530,4 +530,73 @@ namespace OniUtils
             return false;
         }
     }
+
+    // RocketHeightLimit dereferences component.CraftInterface.MaxHeight / .RocketHeight / .GetEngine()
+    // unconditionally when opening SelectModuleSideScreen (e.g. changing material / replacing module)
+    // on a standalone rocket engine without a LaunchPad.
+    [HarmonyPatch(typeof(RocketHeightLimit), nameof(RocketHeightLimit.EvaluateCondition))]
+    public static class RocketHeightLimit_EvaluateCondition_NullSafePatch
+    {
+        public static bool Prefix(
+            GameObject existingModule,
+            BuildingDef selectedPart,
+            SelectModuleCondition.SelectionContext selectionContext,
+            ref bool __result)
+        {
+            if (existingModule == null || selectedPart == null)
+            {
+                return true;
+            }
+
+            if (!existingModule.TryGetComponent<RocketModuleCluster>(out RocketModuleCluster rmc) || rmc.CraftInterface != null)
+            {
+                return true;
+            }
+
+            int maxHeight = ROCKETRY.ROCKET_HEIGHT.MAX_MODULE_STACK_HEIGHT;
+            RocketEngineCluster selectedEngine = selectedPart.BuildingComplete != null
+                ? selectedPart.BuildingComplete.GetComponent<RocketEngineCluster>()
+                : null;
+            if (selectedEngine != null && (selectionContext == SelectModuleCondition.SelectionContext.ReplaceModule || selectionContext == SelectModuleCondition.SelectionContext.AddModuleBelow))
+            {
+                maxHeight = selectedEngine.maxHeight;
+            }
+
+            if (maxHeight == -1)
+            {
+                __result = true;
+                return false;
+            }
+
+            int totalHeight = selectedPart.HeightInCells;
+            if (selectionContext != SelectModuleCondition.SelectionContext.ReplaceModule
+                && existingModule.TryGetComponent<Building>(out Building existingBuilding)
+                && existingBuilding.Def != null)
+            {
+                totalHeight += existingBuilding.Def.HeightInCells;
+            }
+
+            __result = totalHeight <= maxHeight;
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(RocketHeightLimit), nameof(RocketHeightLimit.GetStatusTooltip))]
+    public static class RocketHeightLimit_GetStatusTooltip_NullSafePatch
+    {
+        public static bool Prefix(bool ready, GameObject moduleBase, ref string __result)
+        {
+            if (moduleBase != null
+                && moduleBase.TryGetComponent<RocketModuleCluster>(out RocketModuleCluster rmc)
+                && rmc.CraftInterface != null)
+            {
+                return true;
+            }
+
+            __result = ready
+                ? STRINGS.UI.UISIDESCREENS.SELECTMODULESIDESCREEN.CONSTRAINTS.MAX_HEIGHT.COMPLETE
+                : STRINGS.UI.UISIDESCREENS.SELECTMODULESIDESCREEN.CONSTRAINTS.MAX_HEIGHT.FAILED;
+            return false;
+        }
+    }
 }

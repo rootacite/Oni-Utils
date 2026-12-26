@@ -437,6 +437,8 @@ namespace OniUtils
             sbRt.sizeDelta = new Vector2(70f, 25f);
             sortBtnBg = sortBtnGo.GetComponent<Image>();
             sortBtnText = sortBtnGo.GetComponentInChildren<TextMeshProUGUI>();
+            ToolTip sortTip = sortBtnGo.AddComponent<ToolTip>();
+            sortTip.toolTip = "进入/退出排序分组模式（快捷键：双击 P 或 Shift+P）";
 
             // Bulk shift row for active world priorities (-1 / +1)
             shiftBarGo = new GameObject("ShiftBar", typeof(RectTransform));

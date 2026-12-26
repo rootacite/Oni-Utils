@@ -16,14 +16,17 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 - [2. Power Overlay: Density Heatmap & Circuit Breakdown](#2-power-overlay-density-heatmap--circuit-breakdown)
   - [Directly-Connected Wire Highlight & "Rebuild All Connected"](#directly-connected-wire-highlight--rebuild-all-connected)
   - [Energy-Based Engie's Tune-Up (`PowerTinker`)](#energy-based-engies-tune-up-powertinker)
+  - [Pressure-Based Steam Turbine Thresholds (`kPa`)](#pressure-based-steam-turbine-thresholds-kpa)
 - [3. Priority Management, Tracking & DAG Sequencing](#3-priority-management-tracking--dag-sequencing)
   - [Priority Statistics & World-Wide +/-1 Shift](#priority-statistics--world-wide-1-shift)
   - [On-Screen & Off-Screen Priority Tracking](#on-screen--off-screen-priority-tracking)
   - [Sort Mode: Quotient DAG Sequencing & Ctrl Grouping](#sort-mode-quotient-dag-sequencing--ctrl-grouping)
   - [Same-Duplicant Continuity for Sequential Errands](#same-duplicant-continuity-for-sequential-errands)
+  - [Smart Personal Priorities & Dynamic Takeover](#smart-personal-priorities--dynamic-takeover)
+  - [Smart Chore Routing (Utility & Craft-Chain Continuity)](#smart-chore-routing-utility--craft-chain-continuity)
 - [4. Logistics, Automation & Hauling QoL](#4-logistics-automation--hauling-qol)
   - [Flydo (FetchDrone) Errand Restrictions](#flydo-fetchdrone-errand-restrictions)
-  - [Auto-Sweeper Floor-Debris Pickup Restriction](#auto-sweeper-floor-debris-pickup-restriction)
+  - [Auto-Sweeper & Auto-Pickup/Drop Floor-Debris Pickup Restriction](#auto-sweeper--auto-pickupdrop-floor-debris-pickup-restriction)
   - [Bulk Move-To Similar Items & Parallel Hauling](#bulk-move-to-similar-items--parallel-hauling)
 - [5. Visual, UI & Building QoL Tweaks](#5-visual-ui--building-qol-tweaks)
   - [Default Player Command Priority = 7](#default-player-command-priority--7)
@@ -33,9 +36,18 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Metal Refinery Graphite Recipe](#metal-refinery-graphite-recipe)
   - [Standalone Cluster Rocket Engines](#standalone-cluster-rocket-engines)
   - [Deconstructable Duplicant & Bionic Corpses](#deconstructable-duplicant--bionic-corpses)
+  - [Attackable Duplicants & Bionics (Flee All + No Mourning)](#attackable-duplicants--bionics-flee-all--no-mourning)
+  - [GeoTuner Overpressure Limit Scaling](#geotuner-overpressure-limit-scaling)
+  - [Printing Pod Bias, Profession Targeting & Logic I/O](#printing-pod-bias-profession-targeting--logic-io)
+  - [Corpse Germ Breeding & Germ Filter (`滤菌器`)](#corpse-germ-breeding--germ-filter-滤菌器)
+  - [Shift + Drag Rectangular Fill Building](#shift--drag-rectangular-fill-building)
+  - [Fast-Worker `PendingCompletion` Deadlock Fix](#fast-worker-pendingcompletion-deadlock-fix)
+- [6. Debug Tools & Live Hot-Patch Bridge](#6-debug-tools--live-hot-patch-bridge)
+  - [Debug-Mode Farm Plot Plant Selector](#debug-mode-farm-plot-plant-selector)
+  - [Loopback Debug HTTP Bridge & Hot-Patch Loader](#loopback-debug-http-bridge--hot-patch-loader)
 - [Building & Installation](#building--installation)
 - [Project Structure](#project-structure)
-- [Optional Screenshots to Capture](#optional-screenshots-to-capture)
+- [Optional Future Screenshots](#optional-future-screenshots)
 
 ---
 
@@ -45,13 +57,16 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | --- | --- | --- |
 | **Conduits** | Extended 2/3/4/5-span liquid & gas bridges with spliced KAnims | `ExtendedConduitBridges.cs`, `tools/generate_bridge_kanims.py`, `anim/` |
 | **Conduits** | Pathway isolation, pass-through BFS, dimming & flow chevrons | `ConduitPathwayOverlayPatch.cs` |
-| **Conduits** | Sticky single-pathway lock + pathway-scoped `X` deconstruction | `ConduitPathwayOverlayPatch.cs` |
+| **Conduits** | Sticky single-pathway lock + pathway-scoped `X` deconstruction & Empty Pipe | `ConduitPathwayOverlayPatch.cs` |
 | **Power (`F2`)** | Spatial power density heatmap inside Power Overlay | `PowerDensityOverlayMode.cs` |
 | **Power (`F2`)** | Draggable, collapsible circuit stats panel with recursive transformer penetration & map tracking | `CircuitPowerAnalyzer.cs`, `CircuitPowerChartPanel.cs`, `CircuitPowerOverlayView.cs` |
 | **Power (`F2`)** | Breathing dash-dot highlight of every part directly wired to the selected wire (color-coded by wire type) + custom ONI-styled rebuild panel with in-place construction, material change & wire-type conversion | `WireNetworkHighlight.cs`, `WireRebuildPanel.cs`, `WireInPlaceUpgradeManager.cs` |
 | **Power** | Converts Engie's Tune-Up (`PowerTinker`) from wall-clock cycles to an energy budget (duration × buffed wattage; idle generators never decay) | `PowerTinkerByEnergyPatch.cs` |
+| **Power** | Replaces Steam Turbine temperature limits (`125°C` / `200°C`) with ideal-gas partial pressure thresholds (`1000 kPa` / `3200 kPa`) and kPa UI tooltips (toggleable in Mod Options) | `SteamTurbinePressurePatch.cs`, `ModConfig.cs`, `ModOptionsScreen.cs` |
 | **Priorities (`P`)** | Per-world priority stats, `+/-1` global shift, tracking & off-screen arrows | `PriorityStatsAnalyzer.cs`, `PriorityStatsPanel.cs`, `PriorityOverlayView.cs` |
-| **Priorities (`P`)** | `Sort` mode DAG sequencing, WCC dynamic colors, Ctrl grouping, save persistence & duplicant continuity | `PriorityDagManager.cs`, `PrioritySortController.cs`, `PriorityManagementPatches.cs` |
+| **Priorities (`P`)** | `Sort` mode (`Double-tap P` / `Shift+P`) DAG sequencing, WCC dynamic colors, Ctrl grouping, save persistence & duplicant continuity | `PriorityDagManager.cs`, `PrioritySortController.cs`, `PriorityManagementPatches.cs` |
+| **Priorities (`L`)** | Per-asteroid one-shot `智能设置` & 3 s `动态接管` (live attributes/buffs, active-facility quotas, Sweep recognition, non-interruption shield, grayed-out locked UI, native `NotificationType.Neutral` staffing shortage alerts) | `SmartPrioritySolver.cs`, `SmartPriorityManager.cs`, `SmartPriorityUI.cs` |
+| **Routing** | Smart Chore Routing (`ChoreConsumer.ChooseChore` continuous utility scoring + craft-chain stickiness, 6 s soft target reservations, safe empty-handed recall & local material pickup; toggleable in Mod Options) | `SmartChoreRouter.cs` |
 | **Logistics** | Flydo forbidden from construction supply AND priority `>= 7` errands | `FetchDroneBuildSupplyPatch.cs`, `FetchDroneMaxPriorityPatch.cs` |
 | **Logistics** | Checkbox to forbid duplicants from picking up floor debris around Auto-Sweepers, Automatic Dispensers, Conveyor Chutes & Sweepy Docks | `TransferArmNoMinionPickupPatch.cs` |
 | **Logistics** | Bulk Move-To button for matching items + parallel multi-duplicant hauling | `BulkMoveSimilarPatch.cs` |
@@ -61,7 +76,15 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Visuals** | Ceramic insulated tiles tinted sky blue; Insulation tiles tinted dark green | `InsulationTileTintPatch.cs` |
 | **Industry** | Metal Refinery recipe: `100 kg Refined Carbon -> 1 kg Graphite + 99 kg Coal` | `MetalRefineryGraphitePatch.cs` |
 | **Rocketry** | Spaced Out! cluster engines exposed in Rocketry menu & buildable without a LaunchPad | `RocketEngineBuildMenuPatch.cs` |
-| **QoL** | Dead Duplicant/Bionic corpses can be deconstructed (`[X]`) into `30 kg` Meat or `30 kg` Steel | `CorpseDeconstructablePatch.cs` |
+| **QoL** | Dead Duplicant/Bionic corpses can be moved (`Move To`) and deconstructed (`[X]`) into `30 kg` Meat or `30 kg` Steel | `CorpseDeconstructablePatch.cs` |
+| **QoL** | Living Duplicants/Bionics can be targeted with Attack (`[T]` / menu); victim flees all other Duplicants, dies directly without incapacitation, and triggers no Mourning buff | `MinionAttackAndFleePatch.cs` |
+| **QoL** | GeoTuner scales target geyser's overpressure limit (`maxPressure`) by the same percentage as its output boost | `GeoTunerOverpressurePatch.cs` |
+| **QoL** | Printing Pod bias selector (`None`, `Duplicant` with optional profession/archetype targeting, `Critter`, `Metals & Manufactured`, `Non-metallic Minerals`, `Organics`): strictly discovered, deduplicated across 4 slots, rarity scales up to `75%` at cycle `1000`; plus automation I/O (output green when ready, rising-edge input auto-prints one random deliverable) | `PrintingPodBiasPatch.cs`, `TelepadLogicPatch.cs` |
+| **Bio / Industry** | Organic Duplicant corpses breed biological germs with saturation overflow (`4.5B` lifetime cap → `30 kg` Fossil, ~35 cycles for 2 Duplicants); paired 3×3 three-buffer **Germ Filter (`滤菌器`)** extracts `5%` dry matter & `>= 25k/kg` biological germs (`20 kg` Water / `10 kg` Dry / `150M` Germs buffers; drops `1 kg` SlimeMold whenever ready) | `CorpseGermBreederPatch.cs`, `GermFilterBuilding.cs`, `tools/generate_germfilter_kanim.py`, `anim/` |
+| **Building QoL** | `Shift + Drag` rectangular fill building (`BuildTool`, leaves pipes/wires straight-line drag untouched) with native drag box, valid/invalid tint, rotation update & batched audio | `BuildToolRectFillPatch.cs` |
+| **Bugfix** | Fixes the vanilla `MultitoolController` / `StandardWorker` 10-second `PendingCompletion` freeze when high-skill duplicants finish fast workables (e.g. lit tiles) before `pre` ends | `WorkerPendingCompletionFixPatch.cs` |
+| **Debug / Dev** | In native debug mode (`DebugHandler.enabled`), selecting a Planter Box, Farm Tile, or Hydroponic Farm opens a docked UI to instantly plant/replace any compatible crop (ignoring seed inventory & discovery), set mature, or clear without dropping stored fertilizer/liquid | `DebugPlotPlantPanel.cs` |
+| **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP/1.1 debug bridge & dynamic in-memory Harmony hot-patch loader with atomic rollback (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
 
 ---
 
@@ -191,8 +214,23 @@ Converts the **Engie's Tune-Up** (`PowerTinker`) generator buff from a wall-cloc
 - **Zero waste while idle**: `Effects.Sim1000ms` no longer ticks `PowerTinker` down on `Generator` buildings. A tuned generator parked behind a smart battery or dry steam room keeps its buff indefinitely.
 - **Full-output energy conversion**: total energy budget equals the buff's original duration (including the duplicant's Machinery scaling) multiplied by the generator's **nominal buffed wattage** (`BaseWattageRating` × `PowerTinker` `GeneratorOutput` multiplier — e.g. `900 W` Coal, `1200 W` Hydrogen/Natural Gas, `3000 W` Petroleum, `1275 W` Steam Turbine).
 - **Exact consumption per joule generated**: every `Generator.GenerateJoules` call deducts `joulesAvailable / nominalBuffedWattage` from the remaining equivalent full-load time (so low-temperature Steam Turbines drain proportionally slower). Once exhausted, the buff is removed immediately and the boost visual is refreshed.
-- **Live tooltip readout**: hovering the buff on a generator shows `剩余电量` (remaining `kJ`/`MJ` plus equivalent full-load cycles) and `基准功率` instead of a static wall-clock timer. The Power Control Station's effect tooltip also notes the energy-based rule.
+- **Live tooltip readout**: hovering the buff on a generator shows `剩余发电量` (remaining `kJ`/`MJ` plus equivalent full-load cycles) instead of a static wall-clock timer. The Power Control Station's effect tooltip also notes energy-based consumption (`按发电量消耗`).
 - **Zero extra save data**: `EffectInstance.timeRemaining` continues to store equivalent full-load seconds, so existing saves work immediately and uninstalling the mod reverts cleanly.
+
+### Pressure-Based Steam Turbine Thresholds (`kPa`)
+
+Replaces the vanilla Steam Turbine's temperature-only limits (`125°C` start / `200°C` max output) with **ideal-gas steam partial pressure** (`SteamTurbinePressurePatch.cs`):
+
+- **Formula**: `P (kPa) = 0.46153 × m (kg) × T (K)` (using water vapor's specific gas constant `R / M` with `V = 1 m³` per ONI tile).
+- **Balanced thresholds** ("easy to start, hard to max out"):
+  - **Minimum start pressure**: **`1000 kPa`** (e.g. `~160°C` at `5 kg/tile`, or any steam `> 100°C` at `~5.8+ kg/tile`).
+  - **Full-output pressure**: **`3200 kPa`** (e.g. `~14.7 kg/tile` at `200°C`, or `~420°C` at `10 kg/tile`).
+- **Linear power curve**: `JoulesToGenerate` scales linearly from `0%` at `1000 kPa` to `100%` `WattageRating` (`850 W`, or `1275 W` with `PowerTinker`) at `3200 kPa`, using the mass-weighted average partial pressure across steam intake cells.
+- **kPa UI readout**: overrides the low-temperature and active-wattage status items to show minimum/ideal pressure thresholds alongside current effective and max `kPa`.
+- **Toggleable in Mods menu**: **Main Menu → Mods → `Oni-Utils` → 选项** (`ModOptionsScreen.cs`, persisted to `mods/config/Oni-Utils/config.json` via `ModConfig.cs`) exposes 3 live toggles requiring no restart:
+  - `蒸汽涡轮机气压机制` (default ON) — turning it off restores vanilla temperature thresholds and tooltips immediately.
+  - `智能任务路由（效用与工艺链）` (default ON) — see [Smart Chore Routing](#smart-chore-routing-utility--craft-chain-continuity).
+  - `本地调试与热补丁接口` (default ON) — see [Loopback Debug HTTP Bridge & Hot-Patch Loader](#loopback-debug-http-bridge--hot-patch-loader).
 
 ---
 
@@ -217,7 +255,7 @@ When entering Priority Management (`P`):
 
 ### Sort Mode: Quotient DAG Sequencing & Ctrl Grouping
 
-Click **`Sort`** inside the Priority Statistics panel to sequence errands into a **Directed Acyclic Graph (DAG)**:
+Click **`Sort`** inside the Priority Statistics panel (or press **`Double-tap P`** / **`Shift+P`**) to sequence errands into a **Directed Acyclic Graph (DAG)**:
 
 - **Click or drag `A -> B`** to require task `A` to finish before task `B` becomes eligible.
 - **Cycle rejection**: automatically checks for and blocks edges that would create a cycle.
@@ -233,13 +271,44 @@ Click **`Sort`** inside the Priority Statistics panel to sequence errands into a
 
 Prevents duplicants from scattering or walking away after finishing one step of a sequential dig/deconstruct/build chain:
 
-- **Instant synchronous unblocking**: triggers downstream unblocking in `StandardChoreBase.Succeed` **Prefix** for primary completion chores (instead of waiting for deferred `KDestroyGameObject` or async `SimCellOccupier.DestroySelf`).
+- **Instant synchronous unblocking**: triggers downstream unblocking and lease grants in `Workable.CompleteWork` **Prefix** (before synchronous `DeleteObject()` inside `Constructable` / `Deconstructable` removes the node) and in `StandardChoreBase.Succeed` **Prefix** as fallback for non-`Workable` chores, calling `Game.BrainScheduler.PrioritizeBrain(brain)` immediately.
 - **Lock-free continuity lease** (`SequenceContinuityLease`): when a duplicant finishes a step whose next unlocked step shares the same category, that duplicant gets a high-priority affinity boost (within `basic` priority class only: `personalPriority = 60`, `masterPriority = 9`, `priorityMod += 1000`):
   - **1.5 s** exclusive handoff window + **6.0 s** affinity window for same-category successors.
   - Soft-only affinity for remaining siblings inside a Ctrl group.
   - Immediate lease release in `ChoreDriver.SetChore` Postfix if the duplicant picks something else.
   - Never overrides survival needs (`personalNeeds`, `high`, `topPriority`, `compulsory`), schedule blocks, skills, or permissions.
 - `Prioritizable.OnCleanUp` also triggers wake-up for async tile destruction edge cases.
+
+### Smart Personal Priorities & Dynamic Takeover
+
+Adds per-asteroid **`智能设置`** (one-shot baseline assignment) and **`动态接管`** (3-second live scheduling persisted per world on `SaveGame`) directly inside the Priorities screen (`L`), mounted on each asteroid divider in Spaced Out! (or the title bar in Base Game) (`SmartPrioritySolver.cs`, `SmartPriorityManager.cs`, `SmartPriorityUI.cs`):
+
+- **Task taxonomy & active-facility quotas**:
+  - **Category 3 (polarized `^^` / `×`)**: `Research`, `Art`, and `Rocketry` (skill-gated, allowing under-fill rather than assigning unqualified duplicants).
+  - **Category 2 (daily operations)**: `≥8` dupes → `≥2` cooks (counting only recipe-active stations), effective planted plots → `≥2` farmers, ranches → `≥2` ranchers, `ceil(powerPlants / 2)` engineers, and high-Athletics `LifeSupport` runners.
+  - **Category 1 (specialist-first player commands)**: `Combat`, `Toggle`, `Basekeeping` (including `ClearableManager.markedClearables` **Sweep** commands), `Build` (including `Deconstruct`/`Demolish`), `Dig`, and `Hauling` — protected with **Flagship Protection** (standout specialists keep their `^^` slot) and **Dynamic Burst Dispatch** (promotes a responder for unclaimed Mop / Sweep / Repair / Toggle orders before infinite Hauling drains slots).
+  - **Fallback & excluded**: `Storage` acts as an idle fallback (`-` when haulers or no active work exist, `v` otherwise); `MedicalAid` is left at default (`-`).
+- **Live attribute awareness & non-interruption shield**: `智能设置` strips timed buffs to plan off permanent stats, while `动态接管` uses live buffed attributes/boosters, skips DAG-blocked downstream chores during demand/shortage scans, and never drops a Duplicant's currently executing chore group to `×`.
+- **Grayed-out locked UI** (`SmartPriorityUI.cs`): when Dynamic Takeover is enabled on an asteroid, its personal priority cells desaturate and dim (`alpha = 0.50` + neutral gray veil `OniUtils_LockedVeil`), row-level `▲/▼` buttons dim (`alpha = 0.42`), and column-level `...` buttons dim (`alpha = 0.45`) when every minion row is locked. Portrait and Name columns stay crisp and clickable for selection/focusing, and hover tooltips explain `[动态接管已锁定]`.
+- **Native non-alert staffing shortage notifications** (`SmartPriorityShortageNotifier`): uses `NotificationType.Neutral` (blue-gray bar, **no `!` icon, no alert sound**) for sustained hard capability/quota gaps (`30 s` dwell) and severe workload backlogs (`90 s` dwell). Auto-clears after `15 s` once resolved; dismissing (`×`) snoozes that `(world, role)` for `600 s` (1 cycle). Tooltips state the exact gap and suggest the matching Printing Pod profession bias; clicking focuses the asteroid and opens the Priorities screen.
+
+![Smart Priority Dynamic Takeover Locked UI](docs/images/smart_priority_dynamic_lock.png)
+
+### Smart Chore Routing (Utility & Craft-Chain Continuity)
+
+Toggleable live (default **ON**) from **Main Menu → Mods → `Oni-Utils` → 选项** (`ModConfig.EnableSmartChoreRouting`), `SmartChoreRouter.cs` improves `ChoreConsumer.ChooseChore` for live Duplicants (leaving `compulsory`, `personalNeeds`, `high`, and `idle` in exact vanilla order) and adds local craft-chain continuity:
+
+- **Layer 1 — Continuous utility scoring**: ranks `basic` and `topPriority` (`!!`) candidates in common "seconds" units using `PathGrid` travel scaling (`10` cost units per floor tile):
+  - `personalPriority` (`22 s`/step) + `masterPriority` (`10 s`/step) + `^^` specialist protection (`+20 s`)
+  - Minus travel time (`1.0 × tMove`) and work time (`0.45 × tWork`)
+  - Quick-job bonus (`+18 s` when `tMove <= 4 s` and `tWork <= 4 s` in `basic` class)
+  - Anti-starvation aging (starts after `30 s`, ramps up to `+35 s`)
+- **Layer 3 — Craft-chain stickiness, soft reservations, safe recall & local material pickup**:
+  - Bidirectional hooks on `Diggable`, `Deconstructable`, `Constructable`, and `FetchAreaChore.StatesInstance.DeliverComplete` maintain `8 s` chain memory (`5`-tile radius, up to `+24 s` locality bonus) and `6 s` soft target reservations (`+80 s` handoff bonus for the owner; other duplicants `> 4` tiles away yield even during `!!` interruptions).
+  - **Safe worker recall** (`TryRecallRecentWorker`, up to `15` tiles within `7 s` / `3` tiles of recent work): stops idle-walking or empty-handed `FetchAreaChore` (`fetching.movetopickupable` with empty storage, not already delivering nearby) workers to immediately handle follow-up Dig / Deconstruct / Build orders, while protecting active DAG continuity leases and nodes with outgoing edges (`dagProtected`).
+  - **DAG & idle-band safety**: `idle` sits strictly below soft-reservation yield (`-2 < -1 < basic = 0`), active `IdleChore` workers are eligible for full utility scoring, `TargetReservation` skips DAG-blocked work and active foreign DAG leases, and DAG soft-yield applies a `-45 s` effective deterrent so passersby do not steal leased steps.
+  - **Local material pickup** (`FetchChore.FindFetchTarget` Prefix, `6`-tile radius): overrides the vanilla pickup when nearby debris achieves a lower round-trip cost (`costToPickup + Manhattan(pickup, dest) × 10`).
+- **Live tuning**: all 20 scoring weights can be inspected and adjusted at runtime via the debug bridge (`GET/POST /routing/params`, `tools/inspect_routing.py`).
 
 ---
 
@@ -341,7 +410,7 @@ Exposes all **8 Spaced Out! cluster rocket engines** directly in the **`Rocketry
 
 - `CO2Engine`, `SugarEngine`, `SteamEngineCluster`, `KeroseneEngineClusterSmall`, `KeroseneEngineCluster`, `BiodieselEngineCluster`, `HydrogenEngineCluster`, `HEPEngine`
 - Includes a `CodexEntryGenerator.GenerateDLC1RocketryEntries` transpiler to prevent duplicate-key crashes.
-- Includes targeted null-`CraftInterface` guards across `RocketModuleCluster`, `ReorderableBuilding`, `RocketEngineCluster`, `RocketLaunchConditionVisualizerEffect`, `RocketSimpleInfoPanel`, `LaunchButtonSideScreen`, `RocketInteriorSectionSideScreen`, and `LaunchableRocketCluster` so standalone engines never throw `NullReferenceException`.
+- Includes targeted null-`CraftInterface` guards across `RocketModuleCluster`, `ReorderableBuilding`, `RocketEngineCluster`, `RocketLaunchConditionVisualizerEffect`, `RocketSimpleInfoPanel`, `LaunchButtonSideScreen`, `RocketInteriorSectionSideScreen`, `LaunchableRocketCluster`, and `RocketHeightLimit` so standalone engines never throw `NullReferenceException` (including when opening the Change Module / Material screen).
 
 ![Standalone Cluster Rocket Engines](docs/images/rocket_engines_menu.png)
 
@@ -352,9 +421,135 @@ Adds a `CorpseDeconstructable` component to `BaseMinionConfig.BaseMinion` (`Corp
 - **Yields**:
   - Standard Duplicant corpse → **`30 kg` Meat** (`MeatConfig.ID`)
   - Bionic Duplicant corpse → **`30 kg` Steel** (`SimHashes.Steel`)
-- **Safety guards**: strictly ignores living duplicants and corpses currently carried or stored (`GameTags.Stored`, e.g., inside a Grave); auto-cancels the deconstruct errand if the corpse gets picked up for burial.
+- **Movable corpses**: attaches native `Movable` with `tagRequiredForMove = GameTags.Corpse` so dead Duplicants and Bionics show the **Move To (`搬运至`)** command (and support `[C]` cancel), while living duplicants and stored/buried corpses remain unaffected.
+- **Safety guards**: strictly ignores living duplicants and corpses currently carried or stored (`GameTags.Stored`, e.g., inside a Grave); auto-cancels the deconstruct errand if the corpse gets picked up for burial or hauling.
 - **Tool & overlay integration**: works with `DeconstructTool` (`[X]`) and `CancelTool` (`[C]`) when the `Buildings` / `ALL` filter is active (so wiring/plumbing overlays won't accidentally target corpses), honors priority settings, persists marked state across saves, and supports `InstantBuildMode`.
 - **Feedback**: displays `PendingDeconstruction`, plays the small deconstruction sound safely, applies standard falling debris velocity, and spawns a `PopFX` label for the recovered Meat/Steel.
+
+### Attackable Duplicants & Bionics (Flee All + No Mourning)
+
+Completes the resource-recycling loop with `CorpseDeconstructablePatch.cs` (`MinionAttackAndFleePatch.cs`):
+
+- **Player-targetable Duplicants & Bionics**: living Duplicants/Bionics can be marked via the **Attack (`[T]`)** drag tool or the side-menu `Attack / Cancel Attack` button, and cancelled with `[C]` or the button.
+- **Immediate mob response & direct kill**: marking refreshes every living Duplicant's `ThreatMonitor` on the same world so all eligible duplicants converge with `AttackChore`; when a targeted victim hits `0 HP`, `canBeIncapacitated` is bypassed so they go straight to `Deaths.Slain` instead of collapsing for rescue.
+- **Smart multi-threat flee**: the targeted victim is forced out of `WillFight()` and runs a custom `FleeAllMinionsChore` that scores reachable tiles against **every other living Duplicant** on the same world (maximizing minimum distance + average distance, replanning when pursuers close within `3.5` tiles, and avoiding notification spam).
+- **No Mourning buff**: `MinionHostileMarker` persists `SuppressMourning` through the dying animation and save/load; `MinionModifiers.OnDeath` skips granting `Mourning` to the colony when that victim dies. Normal accidental deaths still mourn as usual.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/1.png" alt="Attacked Duplicant fleeing from colony members" width="100%" />
+      <br /><sub>Attacked Duplicant fleeing all other colony members</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/2.png" alt="Deconstructing a slain Duplicant corpse for meat" width="100%" />
+      <br /><sub>Deconstructing a slain Duplicant corpse for 30 kg Meat</sub>
+    </td>
+  </tr>
+</table>
+
+### GeoTuner Overpressure Limit Scaling
+
+Scales each geotuned geyser's **overpressure limit** (`maxPressure`) by the exact same percentage as its **output boost** (`massPerCycleModifier`) (`GeoTunerOverpressurePatch.cs`):
+
+- **Native pipeline**: syncs `maxPressureModifier = massPerCycleModifier` across both `GeoTunerConfig.CategorySettings` and `GeoTunerConfig.geotunerGeyserSettings` (e.g. `+20%` per Water/Gas/Volcano/Metal/CO2 GeoTuner → 5 GeoTuners double both output and overpressure limit; `+10%` for default).
+- **Existing-save safe**: `Geyser.UpdateModifier` backfills legacy active GeoTuner entries whose saved `maxPressureModifier` is `0` without mutating `modifications`, keeping `RemoveModification` and uninstall behavior clean.
+- **UI readout**: appends `超压上限：<base> → <current> (+%)` to the `GeyserGeotuned` status tooltip.
+
+### Printing Pod Bias, Profession Targeting & Logic I/O
+
+Adds a **Printing Bias (`打印倾向`)** selector to the Printing Pod side screen (`TelepadSideScreen`) and a live status badge on the printing screen (`ImmigrantScreen`), persisted per colony on `SaveGame` (`PrintingPodBiasPatch.cs`):
+
+- **Six modes**:
+  - **`无倾向` (None)**: 100% vanilla behavior.
+  - **`复制人` (Duplicant)**: all 4 slots offer Duplicants and expand a collapsible 3-column **职业倾向** selector (`不限`, `供应者`, `建造者`, `挖掘者`, `研究者`, `操作员`, `厨师`, `农夫`, `牧民`, `整理员`, `太空服`, `艺术家`, `医生`, `宇航员`, automatically filtered to active DLCs — e.g. hides `宇航员` without Spaced Out!).
+    - Persisted on `SaveGame` (`savedDuplicantArchetype`) and validated against both `SkillGroups` and `DUPLICANTSTATS.ARCHETYPE_BIONIC_TRAIT_COMPATIBILITY` so it works cleanly for Standard and Bionic Duplicants alike.
+    - Hooks `CharacterContainer.GenerateCharacter(bool, string)` (`is_starter == false` only — never affects New Game starting dupes) and automated Telepad deliveries to pass `guaranteedAptitudeID` into `MinionStartingStats`, guaranteeing the chosen aptitude/booster on all 4 slots.
+    - The `ImmigrantScreen` header badge updates to display the active profession bias alongside the main mode.
+  - **`动物` (Critter)**: all 4 slots offer discovered critters/eggs.
+  - **`金属与人造材料` (Metals & Manufactured)**: ores/lead (common) vs. Steel, Plastic, Glass, Ceramic, refined metals, Thermium, Super Insulator, Niobium, Isoresin (rare).
+  - **`非金属矿物` (Non-metallic Minerals)**: raw rocks/sand/coal/salt/fossil (common) vs. Obsidian, Diamond, Refined Carbon, Ceramic, Lime, Graphite, Fullerene (rare).
+  - **`有机物` (Organics)**: dirt/algae/slime/fertilizer/wood/peat/common seeds (common) vs. ethanol/oil/petroleum/super coolant/reed fiber/rare seeds/foods (rare).
+- **Cycle-scaled rarity (cap at cycle `1000`)**: rare-tier probability per slot scales linearly from **`10%`** (cycle `0`) to **`75%`** (cycle `1000+`).
+- **Strict discovery rule**: never offers any resource, item, or critter the colony has **never obtained/discovered** (`DiscoveredResources.Instance.IsDiscovered`, without vanilla's cycle-500 bypass).
+- **No duplicate slots**: enforces unique `id` across all 4 slots (both in our picker and by patching `CarePackageContainer.IsCharacterRedundant` to compare `Info.id` rather than object reference). Falls back to other unique discovered care packages only if the chosen category has fewer than 4 discovered items.
+- **Printing Pod Logic I/O** (`TelepadLogicPatch.cs`): adds an automation **output** port that emits **Green** when new printables are available, and an automation **input** port whose rising edge automatically prints one random deliverable respecting the active bias and profession targeting settings.
+
+<p align="center">
+  <img src="docs/images/printing_pod_profession_bias.png" alt="Printing Pod Bias and Duplicant Profession Selector" width="460" />
+</p>
+
+### Corpse Germ Breeding & Germ Filter (`滤菌器`)
+
+Turns organic Duplicant corpses into a high-concentration biological germ fermentation source paired with a dedicated **Germ Filter (`滤菌器`)** building (`~1 corpse = ~24.9 kg SlimeMold/cycle`, feeding ~6 Dusk Caps / 2 Duplicants) while locking out vanilla free-germ exploits:
+
+- **Corpse germ breeding** (`CorpseGermBreederPatch.cs`):
+  - Attached to `BaseMinionConfig.BaseMinion`; **organic Duplicants only** (`model == Standard`; Bionic corpses and living/stored/buried corpses are ignored).
+  - **Decay grace & thermal limits**: `300 s` (`0.5` cycle) grace period after death; pauses below `0°C` (cold preservation), above `100°C` (heat sterilization), or inside vacuum/solids/chlorine.
+  - **Inoculation & dominant-strain competition**: sterile corpses auto-inoculate from ambient cell germs or germy debris on the same tile (`>= 10,000` initial seed when available); conflicting strains cross-expose and follow vanilla dominant-germ resolution. Works with any biological germ (Food Poisoning, SlimeLung, Zombie Spores, Floral Scents) and excludes Radiation (`RadiationSickness`).
+  - **Saturation overflow & fossilization**: corpse storage caps at **`6,000,000`** germs with doubling time **`20 s`** when submerged in Polluted Water (`>= 1 kg`), **`60 s`** in other liquids, and **`180 s`** in gas/thin film. Overflow pours into the corpse's tile (capped at **`500,000,000`** per cell to prevent `int32` overflow). After releasing **`4,500,000,000` (`45亿`)** cumulative germs (`900 kg` SlimeMold equivalent, ~35 cycles for 2 Duplicants), the corpse turns into **`30 kg` Fossil** (`SimHashes.Fossil`).
+- **Germ Filter building (`OniUtils_GermFilter`)** (`GermFilterBuilding.cs`):
+  - **3×3 building** (`Refining` → `organic` after Algae Distiller, unlocked by `Distillation`), `120 W`, liquid input `(-1, 0)` / output `(+1, 0)`, automation port `(0, 1)`, `FlipH` rotation, custom animated KAnim + white-on-transparent `place` blueprint outline (`oniutils_germfilter_kanim`).
+  - **Three-buffer synthesis (`1 kg` SlimeMold = `2/3 kg` Water + `1/3 kg` Dry Matter + `5,000,000` biological germs)**: reverse of vanilla Algae Distiller (`600 g → 400 g pwater + 200 g algae`), persisted with `double` + `long` buffers (`20 kg` Water / `10 kg` Dry Matter / `150,000,000` Germs) and immediately crafts & drops `1 kg` SlimeMold whenever ready.
+  - **Mass-balance routing (`5%` dry matter / `95%` water split from Polluted Water)**:
+    - When both Water and Dry Matter buffers have room, absorbs Polluted Water directly (up to `1.0 kg/s`).
+    - When Water is full and Dry Matter still has room, extracts `5%` dry matter (even with zero germs) and emits `95%` clean `Water`; once Dry Matter is full, Polluted Water passes straight through (splitting packets across consecutive ticks when capacity runs out).
+    - Clean `Water` tops up only the Water buffer and passes straight through when full; other liquids pass straight through without consuming power.
+  - **Concentration gate (`>= 25,000 germs/kg`)**: only absorbs biological germs into the germ buffer at or above this threshold (blocking natural puddles at `5,000/kg`, toilets at `~8,547/kg`, and Polluted Water Geysers at `20,000/kg`). Unabsorbed/overflow germs stay on the outgoing liquid. Sets `RequireOutputs.ignoreFullPipe = true`.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/germ_filter_farm_loop.png" alt="Corpse fermentation pond feeding dual Germ Filters and Dusk Cap farm" width="100%" />
+      <br /><sub>Corpse fermentation pond → dual Germ Filters → clean water tank & Dusk Cap farm</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/germ_filter_three_buffers.png" alt="Germ Filter conduit overlay and live three-buffer status tooltip" width="100%" />
+      <br /><sub>Liquid conduit view & live three-buffer status (Water / Dry Matter / Germs)</sub>
+    </td>
+  </tr>
+</table>
+
+### Shift + Drag Rectangular Fill Building
+
+Hold **`Shift` + Left-Drag** while placing any standard (non-`OnePerWorld`) building in `BuildTool` to fill a rectangular area instead of placing one building at a time (`BuildToolRectFillPatch.cs`):
+
+- **Leaves utility tools untouched**: `BaseUtilityBuildTool` (wires, pipes, conveyor rails) still uses Shift for vanilla straight-line dragging.
+- **Native drag UI**: clones ONI's native `DragTool.areaVisualizer` box and `NameDisplayScreen` area label (`W x H (N)`), tinted translucent blueprint blue when valid and soft red when scanned anchors have no valid placements (capped at `400` preview checks per rect/orientation for smooth dragging).
+- **Multi-tile & rotation support**: packs footprints edge-to-edge based on rotated `PlacementOffsets` bounds, updates the drag box immediately when pressing rotate mid-drag (`BuildTool.TryRotate`), aligns the `visualizer` per cell for `LogicPorts` / `LogicGateBase` buildings, updates pending construction resource counts, and batches placement sounds / `NOMATERIAL` PopFX.
+- **Hover hint & clean cancel**: appends `按住 Shift 拖拽：矩形填充建造` to `BuildToolHoverTextCard`; right-click, `Esc`, `DragTool.CancelDragging`, or tool deactivation cleanly tears down the preview.
+
+### Fast-Worker `PendingCompletion` Deadlock Fix
+
+Fixes the vanilla ONI animation deadlock where high-skill duplicants (e.g. high Construction under Lit Workspace) finish a fast `Workable` before `MultitoolController.pre` completes its intro animation (`WorkerPendingCompletionFixPatch.cs`):
+
+- **Root cause**: vanilla `MultitoolController` only listens for `GameHashes.WorkerPlayPostAnim` inside `loop` (not `pre`), leaving `StandardWorker` frozen in `State.PendingCompletion` playing a looping/idle animation until the 10-second safety timeout forces `CompleteWork()`.
+- **Dual safeguard**: adds the missing `pre → pst` transition (and `loop`-entry check) in `MultitoolController.InitializeStates`, plus a `StandardWorker.Work` Prefix that forces `MultitoolController → pst` or clears non-synchronized `Loop`/`Paused` deadlocks after `0.25 s`, logging recoveries to the debug bridge (`/logs`).
+
+---
+
+## 6. Debug Tools & Live Hot-Patch Bridge
+
+### Debug-Mode Farm Plot Plant Selector
+
+In native debug mode (`DebugHandler.enabled`), selecting a **Planter Box**, **Farm Tile**, or **Hydroponic Farm** opens a docked UI (`DebugPlotPlantPanel.cs`) to:
+
+- Instantly plant or replace any compatible crop (ignoring seed inventory and resource discovery).
+- Set the current plant to mature immediately.
+- Clear the plot without dropping stored fertilizer or piped liquid.
+
+### Loopback Debug HTTP Bridge & Hot-Patch Loader
+
+Toggleable in **Main Menu → Mods → `Oni-Utils` → 选项** (`本地调试与热补丁接口`, default **ON**), this built-in development framework (`DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs`) enables live inspection and zero-restart iteration:
+
+- **Loopback-only HTTP/1.1 server**: binds strictly to `127.0.0.1` (default port `18765`, automatic `+10` fallback), marshals requests onto Unity's main thread (works on MainMenu and while paused), and writes a BOM-free `debug_server.json` discovery file in `mods/config/Oni-Utils/`.
+- **Built-in endpoints**:
+  - Core & diagnostics: `/health`, `/routes`, `/debug/probe`, `/config` (`GET`/`POST`), `/logs`
+  - Live game & algorithms: `/game/worlds`, `/game/dupes`, `/game/chores`, `/smart-priority/state` (incl. `activeShortages`)
+  - Routing telemetry & live tuning: `/routing/state`, `/routing/params` (`GET`/`POST`), `/routing/decisions`, `/routing/recall-debug`, `/routing/reset-stats`
+  - Dynamic hot-patching: `/hotpatch/list`, `/hotpatch/load`, `/hotpatch/reload`, `/hotpatch/unload`
+- **In-memory Harmony hot-patch loader** (`IOniUtilsHotPatch`): loads `.dll` (+ `.pdb`) bytes from memory (zero file locks) with per-module Harmony IDs (`com.oniutils.hotpatch.<moduleId>`), custom debug routes, `Update`/`Sim200ms`/`Sim1000ms` hooks, cross-reload KV state, and atomic rollback on failure (logging via `Debug.LogWarning` so Klei's `KCrashReporter` is never triggered).
+- **CLI helpers**: `tools/inspect_routing.py` (live routing telemetry snapshot) and `tools/test_debug_bridge.py` (end-to-end automated verification against `tools/hotpatch_test/`).
 
 ---
 
@@ -369,7 +564,7 @@ dotnet build Oni-Utils.csproj
 The `DeployToONI` MSBuild target automatically copies:
 - `Oni-Utils.dll`
 - `mod.yaml` and `mod_info.yaml`
-- `anim/**/*` (all 8 spliced extended-bridge KAnim packages)
+- `anim/**/*` (8 spliced extended-bridge KAnim packages + `oniutils_germfilter`)
 
 into:
 
@@ -377,10 +572,11 @@ into:
 ~/.config/unity3d/Klei/Oxygen Not Included/mods/Dev/Oni-Utils/
 ```
 
-To regenerate the extended bridge KAnim assets from your local ONI installation (requires Python 3, `Pillow`, and `numpy`):
+To regenerate the custom KAnim assets from source artwork / your local ONI installation (requires Python 3, `Pillow`, and `numpy`):
 
 ```bash
 python3 tools/generate_bridge_kanims.py
+python3 tools/generate_germfilter_kanim.py
 ```
 
 > **Note:** After adding or modifying files under `anim/`, perform a **full game restart** so `KMod.Mod.LoadAnimation()` rescans the custom KAnims.
@@ -394,6 +590,8 @@ Oni-Utils/
 ├── Oni-Utils.csproj                  # Build & auto-deploy configuration (net48)
 ├── mod.yaml / mod_info.yaml          # ONI mod metadata
 ├── ModMain.cs                        # Entry point, string registration, font hints, global cleanup
+├── ModConfig.cs                      # Persistent JSON configuration (mods/config/Oni-Utils/config.json)
+├── ModOptionsScreen.cs               # Main Menu -> Mods "选项" button & modal options dialog
 ├── ExtendedConduitBridges.cs         # 2/3/4/5-span liquid & gas bridge building configs
 ├── ConduitPathwayOverlayPatch.cs     # Pathway BFS, dimming, flow chevrons, sticky lock & X protection
 ├── PowerDensityOverlayMode.cs        # Spatial power density heatmap (F2)
@@ -404,12 +602,20 @@ Oni-Utils/
 ├── WireRebuildPanel.cs               # Custom ONI-styled wire rebuild panel (type conversion, materials, bulk actions)
 ├── WireInPlaceUpgradeManager.cs      # In-place blueprint overlay/replacement, connection preservation & swap hooks
 ├── PowerTinkerByEnergyPatch.cs       # Energy-based Engie's Tune-Up (PowerTinker) consumption & tooltip
+├── SteamTurbinePressurePatch.cs      # Ideal-gas partial pressure (kPa) Steam Turbine thresholds & UI
 ├── PriorityStatsAnalyzer.cs          # Active-asteroid priority breakdown analyzer
 ├── PriorityStatsPanel.cs             # Priority stats UI, +/-1 shift & Sort toggle
 ├── PriorityOverlayView.cs            # Priority highlights, edge arrows & DAG rendering
 ├── PrioritySortController.cs         # Sort mode input, Ctrl grouping & drag handling
 ├── PriorityDagManager.cs             # Quotient DAG logic, save persistence & continuity lease
 ├── PriorityManagementPatches.cs      # Overlay/input hooks for Priority & Power panels
+├── SmartPrioritySolver.cs            # Per-asteroid smart priority solver, Sweep scan & shortage detection
+├── SmartPriorityManager.cs           # Dynamic takeover persistence, tick loop & native shortage notifier
+├── SmartPriorityUI.cs                # World-divider controls, locked UI graying & lock tooltips
+├── SmartChoreRouter.cs               # Continuous utility scoring, craft-chain reservations, recall & local pickup
+├── DebugBridgeServer.cs              # Loopback HTTP/1.1 debug server, main-thread dispatcher & log ring
+├── DebugBridgeEndpoints.cs           # Built-in /health, /game/*, /smart-priority/*, /routing/* & /hotpatch/* routes
+├── HotPatchManager.cs                # In-memory Harmony hot-patch loader with atomic rollback
 ├── FetchDroneBuildSupplyPatch.cs     # Blocks Flydo from construction supply
 ├── FetchDroneMaxPriorityPatch.cs     # Blocks Flydo from priority >= 7 errands (+ mid-task interrupt)
 ├── TransferArmNoMinionPickupPatch.cs # Auto-Sweeper checkbox to block floor-debris pickup
@@ -420,10 +626,23 @@ Oni-Utils/
 ├── InsulationTileTintPatch.cs        # Ceramic (sky blue) & Insulation (dark green) tile tinting
 ├── MetalRefineryGraphitePatch.cs     # 100 kg Refined Carbon -> 1 kg Graphite + 99 kg Coal
 ├── RocketEngineBuildMenuPatch.cs     # Standalone cluster engines in Rocketry menu + null guards
-├── CorpseDeconstructablePatch.cs     # Deconstruct dead Duplicant (30 kg Meat) / Bionic (30 kg Steel) corpses
+├── CorpseDeconstructablePatch.cs     # Move & deconstruct dead Duplicant (30 kg Meat) / Bionic (30 kg Steel) corpses
+├── CorpseGermBreederPatch.cs       # Organic corpse biological germ breeding, saturation overflow & fossilization
+├── GermFilterBuilding.cs             # 3x3 three-buffer Germ Filter (滤菌器): Water/Dry/Germs -> SlimeMold
+├── PrintingPodBiasPatch.cs           # Printing Pod bias selector, strict discovery & cycle-scaled rarity
+├── TelepadLogicPatch.cs              # Printing Pod logic I/O (ready green signal & rising-edge auto-print)
+├── DebugPlotPlantPanel.cs            # Debug-mode docked UI to set/mature/clear crops on farm plots
+├── MinionAttackAndFleePatch.cs       # Attack Duplicants/Bionics, flee all others, suppress Mourning
+├── GeoTunerOverpressurePatch.cs      # Scale geyser maxPressure proportionally with GeoTuner output
+├── BuildToolRectFillPatch.cs         # Shift + Drag rectangular fill build with native drag box & batched FX
+├── WorkerPendingCompletionFixPatch.cs # Fixes vanilla MultitoolController/StandardWorker 10 s PendingCompletion freeze
 ├── tools/
-│   └── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
-├── anim/assets/                      # Generated oniutils_{liquid,gas}bridge_span{2..5} KAnims
+│   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
+│   ├── generate_germfilter_kanim.py  # Cutouts & BILD/ANIM generator for oniutils_germfilter (body/place/ui)
+│   ├── inspect_routing.py            # Live HTTP telemetry inspector for SmartChoreRouter
+│   ├── test_debug_bridge.py          # Automated verification suite for the loopback debug bridge & hot-patcher
+│   └── hotpatch_test/                # Sample V1/V2/Broken hot-patch modules for verification
+├── anim/assets/                      # Generated bridge (span 2..5) & oniutils_germfilter KAnim packages
 └── docs/images/                      # Annotated README screenshots
 ```
 

@@ -103,6 +103,7 @@ namespace OniUtils
             IsActive = false;
             ClearTransientSelection();
             ErrorFlashEndTime = 0f;
+            PrioritySortHotkeyHelper.Reset();
         }
 
         public static void OnActiveWorldChanged()

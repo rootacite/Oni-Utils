@@ -105,6 +105,13 @@ namespace OniUtils
         public Color WccColor;
     }
 
+    public enum DagContinuityStatus
+    {
+        None = 0,
+        Preferred = 1,
+        SoftYieldToOther = 2
+    }
+
     public struct DagGroupVisual
     {
         public int GroupId;
@@ -255,6 +262,118 @@ namespace OniUtils
 
             GameObject targetGo = fc.target != null ? fc.target.gameObject : null;
             return targetGo != null && targetGo.GetComponent<Constructable>() != null;
+        }
+
+        public static bool IsChoreBlockedByDagThreadSafe(Chore chore)
+        {
+            if (chore == null || !HasAnyBlockedNodes || IsConstructableSupplyChore(chore))
+            {
+                return false;
+            }
+
+            if (chore.target != null && chore.target.gameObject != null
+                && chore.target.gameObject.TryGetComponent<KPrefabID>(out KPrefabID targetPid)
+                && IsNodeBlockedThreadSafe(targetPid.InstanceID))
+            {
+                return true;
+            }
+
+            if (chore.gameObject != null
+                && chore.gameObject.TryGetComponent<KPrefabID>(out KPrefabID objPid)
+                && IsNodeBlockedThreadSafe(objPid.InstanceID))
+            {
+                return true;
+            }
+
+            if (chore is FetchChore fc && fc.destination != null && fc.destination.gameObject != null
+                && fc.destination.gameObject.TryGetComponent<KPrefabID>(out KPrefabID destPid)
+                && IsNodeBlockedThreadSafe(destPid.InstanceID))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        public static DagContinuityStatus GetContinuityStatusThreadSafe(Chore chore, int dupePrefabInstanceId)
+        {
+            Dictionary<int, SequenceContinuityLease> snap = continuityLeasesSnapshot;
+            if (snap.Count == 0 || chore == null || chore.choreType == null || dupePrefabInstanceId == KPrefabID.InvalidInstanceID)
+            {
+                return DagContinuityStatus.None;
+            }
+
+            GameObject targetGo = (chore.target != null && chore.target.gameObject != null) ? chore.target.gameObject : chore.gameObject;
+            if (targetGo == null || !targetGo.TryGetComponent<KPrefabID>(out KPrefabID targetPid))
+            {
+                return DagContinuityStatus.None;
+            }
+
+            if (!snap.TryGetValue(targetPid.InstanceID, out SequenceContinuityLease lease))
+            {
+                return DagContinuityStatus.None;
+            }
+
+            float now = GameClock.Instance != null ? GameClock.Instance.GetTime() : 0f;
+            if (now >= lease.AffinityUntilTime)
+            {
+                return DagContinuityStatus.None;
+            }
+
+            if (GetChoreCategory(chore.choreType) != lease.SourceCategory)
+            {
+                return DagContinuityStatus.None;
+            }
+
+            return dupePrefabInstanceId == lease.PreferredDuplicantId
+                ? DagContinuityStatus.Preferred
+                : DagContinuityStatus.SoftYieldToOther;
+        }
+
+        public static bool HasActiveContinuityLeaseForOther(GameObject targetGo, int dupePrefabInstanceId)
+        {
+            Dictionary<int, SequenceContinuityLease> snap = continuityLeasesSnapshot;
+            if (snap.Count == 0 || targetGo == null || !targetGo.TryGetComponent<KPrefabID>(out KPrefabID targetPid))
+            {
+                return false;
+            }
+
+            if (!snap.TryGetValue(targetPid.InstanceID, out SequenceContinuityLease lease))
+            {
+                return false;
+            }
+
+            float now = GameClock.Instance != null ? GameClock.Instance.GetTime() : 0f;
+            return now < lease.AffinityUntilTime && lease.PreferredDuplicantId != dupePrefabInstanceId;
+        }
+
+        public static bool HasOutgoingEdges(Chore chore)
+        {
+            if (unitOutgoing.Count == 0 || chore == null)
+            {
+                return false;
+            }
+
+            GameObject targetGo = (chore.target != null && chore.target.gameObject != null) ? chore.target.gameObject : chore.gameObject;
+            if (targetGo == null || !targetGo.TryGetComponent<KPrefabID>(out KPrefabID targetPid))
+            {
+                return false;
+            }
+
+            int id = targetPid.InstanceID;
+            return nodes.Contains(id)
+                && unitOutgoing.TryGetValue(GetUnit(id), out HashSet<DagUnit> outs)
+                && outs.Count > 0;
+        }
+
+        public static bool IsDuplicantOnDagContinuity(GameObject dupeGo, Chore chore)
+        {
+            if (dupeGo == null || chore == null || !dupeGo.TryGetComponent<KPrefabID>(out KPrefabID dPid))
+            {
+                return false;
+            }
+
+            return GetContinuityStatusThreadSafe(chore, dPid.InstanceID) == DagContinuityStatus.Preferred;
         }
 
         public static bool IsFetchChoreBlocked(FetchChore chore)
@@ -1182,6 +1301,76 @@ namespace OniUtils
                         AffinityUntilTime = affinityUntil
                     };
                 }
+            }
+        }
+
+        private static string GetWorkableCategory(Workable workable)
+        {
+            if (workable == null)
+            {
+                return null;
+            }
+
+            if (workable is Constructable)
+            {
+                return "Build";
+            }
+
+            if (workable is Diggable)
+            {
+                return "Dig";
+            }
+
+            if (workable is Deconstructable dec && dec.IsMarkedForDeconstruction())
+            {
+                return "Deconstruct";
+            }
+
+            if (workable is Demolishable dem && dem.chore != null)
+            {
+                return "Deconstruct";
+            }
+
+            if (workable is Moppable)
+            {
+                return "Mop";
+            }
+
+            return null;
+        }
+
+        public static void OnWorkableCompleting(Workable workable, WorkerBase worker)
+        {
+            if (nodes.Count == 0 || workable == null || workable.gameObject == null)
+            {
+                return;
+            }
+
+            if (!workable.TryGetComponent<KPrefabID>(out KPrefabID pid) || !nodes.Contains(pid.InstanceID))
+            {
+                return;
+            }
+
+            string cat = GetWorkableCategory(workable);
+            if (string.IsNullOrEmpty(cat))
+            {
+                return;
+            }
+
+            if (worker != null
+                && worker.GetComponent<MinionIdentity>() != null
+                && worker.TryGetComponent<KPrefabID>(out KPrefabID workerPid)
+                && workerPid.InstanceID != KPrefabID.InvalidInstanceID)
+            {
+                float now = GameClock.Instance != null ? GameClock.Instance.GetTime() : 0f;
+                GrantContinuityLeasesForCompletingNode(pid.InstanceID, workerPid.InstanceID, cat, now);
+            }
+
+            RemoveNode(pid.InstanceID);
+
+            if (worker != null && Game.BrainScheduler != null && worker.TryGetComponent<Brain>(out Brain brain))
+            {
+                Game.BrainScheduler.PrioritizeBrain(brain);
             }
         }
 
@@ -2509,6 +2698,15 @@ namespace OniUtils
             {
                 PriorityDagManager.RefreshBlockedSnapshot();
             }
+        }
+    }
+
+    [HarmonyPatch(typeof(Workable), nameof(Workable.CompleteWork), new[] { typeof(WorkerBase) })]
+    public static class Workable_CompleteWork_DagPatch
+    {
+        public static void Prefix(Workable __instance, WorkerBase worker)
+        {
+            PriorityDagManager.OnWorkableCompleting(__instance, worker);
         }
     }
 

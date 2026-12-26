@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <PatchVariant Condition="'$(PatchVariant)' == ''">V1</PatchVariant>
+    <AssemblyName>TestHotPatch_$(PatchVariant)</AssemblyName>
+    <ONI_Managed>/home/acite/.local/share/Steam/steamapps/common/OxygenNotIncluded/OxygenNotIncluded_Data/Managed</ONI_Managed>
+    <IntermediateOutputPath>obj\$(PatchVariant)\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PatchVariant)' == 'V1'">
+    <DefineConstants>$(DefineConstants);PATCH_V1</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PatchVariant)' == 'V2'">
+    <DefineConstants>$(DefineConstants);PATCH_V2</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PatchVariant)' == 'Broken'">
+    <DefineConstants>$(DefineConstants);PATCH_BROKEN</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Oni-Utils">
+      <HintPath>..\..\bin\Debug\net48\Oni-Utils.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(ONI_Managed)/0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(ONI_Managed)/Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(ONI_Managed)/UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(ONI_Managed)/Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

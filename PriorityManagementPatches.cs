@@ -1,5 +1,9 @@
+using System.Reflection;
 using HarmonyLib;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace OniUtils
 {
@@ -156,17 +160,205 @@ namespace OniUtils
         }
     }
 
+    internal static class PrioritySortHotkeyHelper
+    {
+        private const float DoubleTapWindowSeconds = 0.38f;
+
+        private static readonly MethodInfo ChooseCollectionMethod =
+            AccessTools.Method(typeof(ToolMenu), "ChooseCollection");
+
+        private static readonly MethodInfo ChooseToolMethod =
+            AccessTools.Method(typeof(ToolMenu), "ChooseTool");
+
+        private static float lastPrioritizeTapTime = -10f;
+        private static int lastShortcutFrame = -1;
+
+        public static void Reset()
+        {
+            lastPrioritizeTapTime = -10f;
+            lastShortcutFrame = -1;
+        }
+
+        public static bool IsModifierBlocked()
+        {
+            return Input.GetKey(KeyCode.LeftControl)
+                || Input.GetKey(KeyCode.RightControl)
+                || Input.GetKey(KeyCode.LeftAlt)
+                || Input.GetKey(KeyCode.RightAlt);
+        }
+
+        public static bool IsTypingInTextField()
+        {
+            if (UnityEngine.EventSystems.EventSystem.current == null)
+            {
+                return false;
+            }
+
+            GameObject selected = UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject;
+            if (selected == null)
+            {
+                return false;
+            }
+
+            if (selected.GetComponent<TMP_InputField>() != null
+                || selected.GetComponentInParent<TMP_InputField>() != null)
+            {
+                return true;
+            }
+
+            if (selected.GetComponent<InputField>() != null
+                || selected.GetComponentInParent<InputField>() != null)
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        public static bool CanTriggerFromGlobalShortcut()
+        {
+            if (ToolMenu.Instance == null
+                || PlayerController.Instance == null
+                || PrioritizeTool.Instance == null)
+            {
+                return false;
+            }
+
+            if (CameraController.Instance == null || CameraController.Instance.DisableUserCameraControl)
+            {
+                return false;
+            }
+
+            if (IsTypingInTextField())
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public static bool TryHandlePrioritizeKeyDown(ToolMenu toolMenu, KButtonEvent e)
+        {
+            if (toolMenu == null || e == null || !e.IsAction(Action.Prioritize))
+            {
+                return false;
+            }
+
+            if (IsModifierBlocked() || IsTypingInTextField())
+            {
+                return false;
+            }
+
+            if (PrioritySortController.IsShiftHeld)
+            {
+                e.TryConsume(Action.Prioritize);
+                TriggerSortMode(toolMenu);
+                return true;
+            }
+
+            float now = Time.unscaledTime;
+            if (lastPrioritizeTapTime > 0f && now - lastPrioritizeTapTime <= DoubleTapWindowSeconds)
+            {
+                lastPrioritizeTapTime = -10f;
+                e.TryConsume(Action.Prioritize);
+                TriggerSortMode(toolMenu);
+                return true;
+            }
+
+            lastPrioritizeTapTime = now;
+            return false;
+        }
+
+        public static void PollShiftP(ToolMenu toolMenu)
+        {
+            if (toolMenu == null || lastShortcutFrame == Time.frameCount)
+            {
+                return;
+            }
+
+            if (!Input.GetKeyDown(KeyCode.P) || !PrioritySortController.IsShiftHeld || IsModifierBlocked())
+            {
+                return;
+            }
+
+            if (!CanTriggerFromGlobalShortcut())
+            {
+                return;
+            }
+
+            TriggerSortMode(toolMenu);
+        }
+
+        private static void TriggerSortMode(ToolMenu toolMenu)
+        {
+            if (lastShortcutFrame == Time.frameCount)
+            {
+                return;
+            }
+
+            lastShortcutFrame = Time.frameCount;
+            lastPrioritizeTapTime = -10f;
+
+            if (PrioritizeTool.Instance == null || PlayerController.Instance == null)
+            {
+                return;
+            }
+
+            if (PlayerController.Instance.ActiveTool != PrioritizeTool.Instance)
+            {
+                bool activatedViaMenu = false;
+                if (toolMenu != null && toolMenu.basicTools != null && ChooseCollectionMethod != null && ChooseToolMethod != null)
+                {
+                    ToolMenu.ToolCollection prioritizeCollection = toolMenu.basicTools.Find(c => c != null && c.hotkey == Action.Prioritize);
+                    if (prioritizeCollection != null && prioritizeCollection.tools != null && prioritizeCollection.tools.Count > 0)
+                    {
+                        ChooseCollectionMethod.Invoke(toolMenu, new object[] { prioritizeCollection, false });
+                        ChooseToolMethod.Invoke(toolMenu, new object[] { prioritizeCollection.tools[0] });
+                        activatedViaMenu = true;
+                    }
+                }
+
+                if (!activatedViaMenu)
+                {
+                    PlayerController.Instance.ActivateTool(PrioritizeTool.Instance);
+                }
+            }
+
+            PrioritySortController.EnterSortMode();
+        }
+    }
+
     [HarmonyPatch(typeof(ToolMenu), nameof(ToolMenu.OnKeyDown))]
     public static class ToolMenu_OnKeyDown_SortPatch
     {
-        public static bool Prefix(KButtonEvent e)
+        public static bool Prefix(ToolMenu __instance, KButtonEvent e)
         {
-            if (PrioritySortController.IsActive && e != null && !e.Consumed && e.TryConsume(Action.Escape))
+            if (e == null || e.Consumed)
+            {
+                return true;
+            }
+
+            if (PrioritySortController.IsActive && e.TryConsume(Action.Escape))
             {
                 PrioritySortController.TryHandleCancelInput();
                 return false;
             }
+
+            if (PrioritySortHotkeyHelper.TryHandlePrioritizeKeyDown(__instance, e))
+            {
+                return false;
+            }
+
             return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(ToolMenu), "Update")]
+    public static class ToolMenu_Update_SortHotkeyPatch
+    {
+        public static void Postfix(ToolMenu __instance)
+        {
+            PrioritySortHotkeyHelper.PollShiftP(__instance);
         }
     }
 

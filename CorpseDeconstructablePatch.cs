@@ -195,9 +195,21 @@ namespace OniUtils
             Subscribe(2127324410, OnCancelDelegate, this);
             Subscribe((int)GameHashes.OnStore, OnStoreDelegate, this);
 
+            Movable movable = GetComponent<Movable>();
+            if (movable != null)
+            {
+                movable.onDeliveryComplete -= OnCorpseDelivered;
+                movable.onDeliveryComplete += OnCorpseDelivered;
+            }
+
             if (!ActiveInstances.Contains(this))
             {
                 ActiveInstances.Add(this);
+            }
+
+            if (IsDeconstructableCorpse())
+            {
+                EnsureFaller();
             }
 
             if (isMarkedForDeconstruction)
@@ -215,6 +227,12 @@ namespace OniUtils
 
         protected override void OnCleanUp()
         {
+            Movable movable = GetComponent<Movable>();
+            if (movable != null)
+            {
+                movable.onDeliveryComplete -= OnCorpseDelivered;
+            }
+            RemoveFaller();
             ActiveInstances.Remove(this);
             CancelDeconstruction();
             base.OnCleanUp();
@@ -224,7 +242,60 @@ namespace OniUtils
         {
             if (prefabID != null && prefabID.HasTag(GameTags.Stored))
             {
+                RemoveFaller();
                 CancelDeconstruction();
+            }
+        }
+
+        private void OnCorpseDelivered(GameObject delivered)
+        {
+            if (delivered == null || !IsDeconstructableCorpse())
+            {
+                return;
+            }
+
+            Movable movable = GetComponent<Movable>();
+            int cell = (movable != null && movable.StorageProxy != null)
+                ? Grid.PosToCell(movable.StorageProxy.transform.GetPosition())
+                : Grid.PosToCell(delivered.transform.GetPosition());
+
+            if (Grid.IsValidCell(cell))
+            {
+                Vector3 pos = Grid.CellToPosCBC(cell, Grid.SceneLayer.Move);
+                KCollider2D col = delivered.GetComponent<KCollider2D>();
+                if (col != null)
+                {
+                    pos.y += GravityComponent.GetGroundOffset(col);
+                }
+                delivered.transform.SetPosition(pos);
+            }
+
+            KBatchedAnimController anim = delivered.GetComponent<KBatchedAnimController>();
+            if (anim != null)
+            {
+                anim.SetSceneLayer(Grid.SceneLayer.Move);
+            }
+
+            RemoveFaller();
+            EnsureFaller();
+        }
+
+        private void EnsureFaller()
+        {
+            if (gameObject == null || GameComps.Fallers == null || GameComps.Fallers.Has(gameObject))
+            {
+                return;
+            }
+
+            // Duplicants have Health, so Pickupable sets handleFallerComponents = false and never drops corpses by gravity.
+            GameComps.Fallers.Add(gameObject, Vector2.zero);
+        }
+
+        private void RemoveFaller()
+        {
+            if (gameObject != null && GameComps.Fallers != null && GameComps.Fallers.Has(gameObject))
+            {
+                GameComps.Fallers.Remove(gameObject);
             }
         }
 
@@ -490,6 +561,8 @@ namespace OniUtils
             if (__result != null)
             {
                 __result.AddOrGet<CorpseDeconstructable>();
+                Movable movable = __result.AddOrGet<Movable>();
+                movable.tagRequiredForMove = GameTags.Corpse;
             }
         }
     }

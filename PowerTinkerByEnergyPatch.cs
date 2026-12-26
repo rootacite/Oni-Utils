@@ -207,10 +207,8 @@ namespace OniUtils
             }
 
             text = text
-                + "\n\n剩余电量：" + PowerTinkerEnergyHelper.FormatEnergy(remainingJoules)
-                + "（满载约 " + GameUtil.GetFormattedCycles(remainingSeconds) + "）"
-                + "\n基准功率：" + GameUtil.GetFormattedWattage(nominalWattage)
-                + "（按发电量消耗，停机不损耗）";
+                + "\n\n剩余发电量：" + PowerTinkerEnergyHelper.FormatEnergy(remainingJoules)
+                + "（满载约 " + GameUtil.GetFormattedCycles(remainingSeconds) + "）";
 
             __result = text;
             return false;
@@ -224,7 +222,7 @@ namespace OniUtils
         {
             if (showDuration && effect != null && effect.IdHash == PowerTinkerEnergyHelper.PowerTinkerIdHash && !string.IsNullOrEmpty(__result))
             {
-                __result += "\n    • 按发电量消耗（满载功率 × 持续时长折算，停机不损耗）";
+                __result += "\n    • 按发电量消耗";
             }
         }
     }
