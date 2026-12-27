@@ -16,6 +16,7 @@ namespace OniUtils
             ExtendedConduitBridgeRegistry.RegisterStrings();
             GermFilterRegistry.RegisterStrings();
             DiseaseOverlayEnhanced.RegisterFilterStrings();
+            ZombieSicknessEnhanced.RegisterStrings();
             Debug.Log("[Oni-Utils] Loaded and Harmony patches applied!");
         }
 
@@ -43,6 +44,7 @@ namespace OniUtils
                 ConduitFlowOverlayView.SetFontHint(loc.font);
                 WireRebuildPanel.SetFontHint(loc.font);
                 DebugPlotPlantPanel.SetFontHint(loc.font);
+                DebugDupeSicknessPanel.SetFontHint(loc.font);
                 SmartPriorityUI.SetFontHint(loc.font);
             }
         }
@@ -70,6 +72,7 @@ namespace OniUtils
             PrintingPodBiasHelper.Reset();
             BuildToolRectFillHelper.Reset();
             DebugPlotPlantPanel.Destroy();
+            DebugDupeSicknessPanel.Destroy();
             SmartPriorityManager.Reset();
             SmartPriorityUI.Reset();
             SmartChoreRouter.Reset();
@@ -86,7 +89,7 @@ namespace OniUtils
         public static bool Prefix(KButtonEvent e)
         {
             if (e != null
-                && (CircuitPowerChartPanel.IsPointerOverChart() || PriorityStatsPanel.IsPointerOverPanel() || WireRebuildPanel.IsPointerOverPanel() || DebugPlotPlantPanel.IsPointerOverPanel())
+                && (CircuitPowerChartPanel.IsPointerOverChart() || PriorityStatsPanel.IsPointerOverPanel() || WireRebuildPanel.IsPointerOverPanel() || DebugPlotPlantPanel.IsPointerOverPanel() || DebugDupeSicknessPanel.IsPointerOverPanel())
                 && (e.IsAction(Action.ZoomIn) || e.IsAction(Action.ZoomOut)))
             {
                 e.TryConsume(e.GetAction());
@@ -105,6 +108,7 @@ namespace OniUtils
             WireRebuildPanel.NotifyLayoutContextChanged();
             ConduitPathwayTracker.RefreshSelection();
             DebugPlotPlantPanel.RefreshSelection();
+            DebugDupeSicknessPanel.RefreshSelection();
         }
     }
 

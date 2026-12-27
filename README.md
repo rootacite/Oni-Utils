@@ -46,8 +46,12 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Enhanced Disease Overlay (`F9`) & Native Source Filters](#enhanced-disease-overlay-f9--native-source-filters)
   - [Enhanced Germ Sensor (Circular LOS Range & Threshold Pickup Block)](#enhanced-germ-sensor-circular-los-range--threshold-pickup-block)
   - [Enhanced Radiation Lamp (4-Way Mount & Exponential Cone Spill)](#enhanced-radiation-lamp-4-way-mount--exponential-cone-spill)
+  - [Enhanced Slimelung (10-Cycle Progressive Respiratory Failure)](#enhanced-slimelung-10-cycle-progressive-respiratory-failure)
+  - [Enhanced Food Poisoning (Interrupting Vomiting, +20% Calories & Grisly Meals)](#enhanced-food-poisoning-interrupting-vomiting-20-calories--grisly-meals)
+  - [Reworked Zombie Spores (Progressive Debuff & Hostile Zombification)](#reworked-zombie-spores-progressive-debuff--hostile-zombification)
 - [6. Debug Tools & Live Hot-Patch Bridge](#6-debug-tools--live-hot-patch-bridge)
   - [Debug-Mode Farm Plot Plant Selector](#debug-mode-farm-plot-plant-selector)
+  - [Debug-Mode Duplicant Sickness Panel](#debug-mode-duplicant-sickness-panel)
   - [Loopback Debug HTTP Bridge & Hot-Patch Loader](#loopback-debug-http-bridge--hot-patch-loader)
 - [Building & Installation](#building--installation)
 - [Project Structure](#project-structure)
@@ -91,7 +95,11 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Disease (`F9`)** | Enhanced Disease Overlay tints any cell carrying germs on gas, liquid, solid tiles, buildings, debris, plants, critters/dupes, or conduits/rails (`alpha 0.30–0.96`), with native multi-select source filter checkboxes in the legend panel (pipes/rails OFF by default) | `DiseaseOverlayEnhanced.cs` |
 | **Disease / Auto** | Germ Sensor expanded to a radius-6 circular Auto-Sweeper-style LOS range scanning open-space/room germ sources (excludes pipes & rails); forbids Duplicants from picking up floor debris/bottles exceeding the sensor's threshold (strictest minimum when ranges overlap) | `DiseaseSensorEnhancedPatch.cs`, `TransferArmNoMinionPickupPatch.cs` |
 | **Radiation** | Radiation Lamp supports 4-way mounting (`R360` left/right/ceiling/floor with foundation monitoring), 4-layer concentric persistent `Constant` emitters (`rx=ry=16`, angles `90°/120°/150°/180°`, rads `96/48/24/12`) for flicker-free exponential spill outside the `±45°` cone, and an unoccluded radius-16 semicircle build/selection range preview | `RadiationLightEnhancedPatch.cs` |
+| **Disease** | Enhanced Slimelung (`10`-cycle self-cure): progressive `-16 / cycle` `BreathMax` (hits `0` at `6.25` cycles without Swimming; suffocates even inside oxygen/Atmo Suits) and `+200 g / cycle` minimum breathable O₂ pressure, with proportional breath/suffocation thresholds and CPR guard | `SlimeSicknessEnhancedPatch.cs` |
+| **Disease** | Enhanced Food Poisoning (non-lethal `1.7` cycles): Poisson random `VomitChore` (avg `3` times/sickness; `300,000` Food Poisoning germs/vomit; interrupts work/sleep/eating, defers during Transit Tubes & uninterruptible states and fires on exit), `+100%` toilet germ output, `+20%` calorie burn (`-200 kcal/cycle`), and all meals downgraded to `Grisly Meal` (`-1` Morale) | `FoodSicknessEnhancedPatch.cs` |
+| **Disease** | Reworked Zombie Spores: cycles `1–3` apply progressive `0% → -100%` percentage debuffs across all 11 attributes (vanilla `SerumVial` cure preserved); cycle `4` transforms Duplicants into irreversible hostile `OniUtils_ZombieDuplicant` creatures (`50%` living stats, `< 32`-tile LOS targeting of uninfected colonists, punch attack + hit FX, instant kill-to-zombie conversion, continuous spore spraying) + compact sickness tooltips | `ZombieSicknessEnhancedPatch.cs` |
 | **Debug / Dev** | In native debug mode (`DebugHandler.enabled`), selecting a Planter Box, Farm Tile, or Hydroponic Farm opens a docked UI to instantly plant/replace any compatible crop (ignoring seed inventory & discovery), set mature, or clear without dropping stored fertilizer/liquid | `DebugPlotPlantPanel.cs` |
+| **Debug / Dev** | In native debug mode (`DebugHandler.enabled`), selecting a living Duplicant opens a docked UI to toggle-infect/cure any registered sickness (auto-clearing antibodies), advance active sickness progress by `+0.25` cycle, or cure all at once | `DebugDupeSicknessPanel.cs` |
 | **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP/1.1 debug bridge & dynamic in-memory Harmony hot-patch loader with atomic rollback (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
 
 ---
@@ -588,6 +596,55 @@ Upgrades `RadiationLight` (`RadiationLightEnhancedPatch.cs`):
   <br /><sub>Ceiling-mounted Radiation Lamp showing the unoccluded radius-16 theoretical coverage preview in radiation-green</sub>
 </p>
 
+### Enhanced Slimelung (10-Cycle Progressive Respiratory Failure)
+
+Makes `SlimeSickness` a genuinely dangerous infection for organic Duplicants (`MinionConfig.ID`) while keeping vanilla contagion mechanics intact (`SlimeSicknessEnhancedPatch.cs`):
+
+- **Extended self-cure**: extends `SicknessDuration` from `2220 s` (`3.7` cycles) to `6000 s` (`10` cycles). All vanilla symptoms remain unchanged (`Athletics -3`, `BreathDelta -1.25×`, coughing Polluted Oxygen with `1000` Slimelung germs, and Sick Bay Medical Pack treatment).
+- **Progressive lung capacity loss (`BreathMax`)**: continuously applies `-16 / cycle`, tracked directly from vanilla's serialized `SicknessInstance.GetPercentCured()`. Without the Swimming skill (`+100` lung capacity), `BreathMax` hits `0` at **`6.25` cycles** (fatal suffocation); with Swimming, Duplicants reach `10` cycles with `40` remaining capacity and can self-cure. Sets `Breath.maxAttribute.TotalValueLowerBound = 0f` so learning Swimming mid-sickness accurately restores positive capacity from the raw modifier sum.
+- **Rising minimum O₂ pressure (`OxygenBreather.noOxygenThreshold`)**: adds `+200 g / cycle` (`+0.20 kg/cycle`) on top of the `50 g` base threshold (`1.30 kg` at `6.25` cycles, `2.05 kg` at `10` cycles).
+- **Vanilla breath/suffocation safeguards & live symptoms**:
+  - `BreathMonitor.GetBreath` returns `0f` when `BreathMax <= 0` (avoids `NaN` progress bars).
+  - `BreathMonitor.IsLowBreath`, `SuffocationMonitor.IsBreathLow`, and `SuffocationMonitor.IsSuffocating` scale thresholds proportionally when `0 < BreathMax < 100` to prevent gasping stun-locks.
+  - `SuffocationMonitor.CanBreath` returns `false` when `BreathMax <= 0` (outside transit tubes), forcing suffocation incapacitation and death even inside pure oxygen or Atmo Suits.
+  - `ResuscitateSuffocatedChore` checks `OniUtils_HasLungCapacity` so other Duplicants do not get stuck in an infinite CPR loop unless Swimming is assigned during the 120 s window.
+  - Live disease descriptors show current `BreathMax` penalty and current minimum breathable O₂ pressure; all modifiers restore cleanly on cure or death.
+
+### Enhanced Food Poisoning (Interrupting Vomiting, +20% Calories & Grisly Meals)
+
+Keeps `FoodSickness` non-lethal (`Severity.Minor`, `1020 s` / `1.7` cycles, vanilla `BladderDelta`, `ToiletEfficiency`, `StaminaDelta`, anims/emotes, and Curative Tablet cure unchanged) while making outbreaks acutely disruptive for organic Duplicants (`FoodSicknessEnhancedPatch.cs`):
+
+- **Interrupting random vomiting (avg `3` times per sickness)**: rolls a Poisson trigger every `SIM_4000ms` calibrated across the active sickness window (`~975 s` after accounting for three `~15 s` vomit chores). Spawns vanilla `VomitChore` (same as `StressVomiter`: `0.9 kg` Polluted Water carrying **`300,000`** Food Poisoning germs + vanilla `Vomiting` calorie drain at `-30,000 cal/s`) and calls `BrainScheduler.PrioritizeBrain` to immediately interrupt work (including `!!`), sleep, eating, and downtime. When rolled during Transit Tube travel, falling, checkpoints, suit markers, life-safety/incapacity chores, peeing, or clinic rest (`interruptExclusion`), the vomit queues in `pendingVomit` and triggers immediately upon exit (guarded by `OniUtils_CanVomitNow` precondition).
+- **`+100%` toilet germ output**: doubles both waste germs (`diseasePerFlush`) and hand germs (`diseaseOnDupePerFlush`) when a Food-Poisoned Duplicant uses an Outhouse (`Toilet`), Lavatory, or Wall Toilet (`FlushToilet`).
+- **`+20%` calorie burn**: adds a flat `CaloriesDelta` modifier (`CALORIES_BURNED_PER_SECOND * 0.2`, `-200 kcal/cycle`), matching vanilla `CalorieBurner`.
+- **Blocked food morale ("always Grisly Meal")**: intercepts `Effects.Add` (3-arg overload) so any `EdibleQuality` effect (`EdibleMinus2`–`Edible3`) added while infected becomes `EdibleMinus3` (`Grisly Meal`, `-1` Morale), and immediately downgrades any existing meal quality buff on infection while preserving its remaining duration.
+
+### Reworked Zombie Spores (Progressive Debuff & Hostile Zombification)
+
+Transforms `ZombieSickness` into a two-stage existential colony threat while keeping the vanilla medical cure window open before full zombification (`ZombieSicknessEnhancedPatch.cs`):
+
+- **Cycles `1–3` (Incubation / Deterioration, `0–1800 s`)**:
+  - Keeps vanilla `Severity.Major`, `spore_fx_kanim` FX, `anim_idle_spores_kanim` / `anim_loco_spore_kanim`, `SickSpores` expression, and the vanilla `AdvancedDoctorStation` + `SerumVial` cure.
+  - Replaces vanilla flat `-10` attribute penalties with progressive percentage modifiers (`is_multiplier: true`) ramping linearly from **`0%` to `-100%`** across all 11 Duplicant attributes, tracked independently via a serialized `ZombieSicknessTracker` so medical beds cannot shorten the transformation timer.
+- **Cycle `4+` (Full Zombification, `>= 1800 s`)**:
+  - Safely defers while inside Transit Tubes or `Stored` states, then transforms the Duplicant in-place into a custom hostile creature prefab (`OniUtils_ZombieDuplicant`, labeled `尸变 · <Name>`).
+  - Drops carried items, unassigns beds/equipment, plays death audio, triggers colony `Mourning` (unless suppressed on player-targeted Duplicants), posts a safe `GenericMessage`, and destroys the original `Minion` GameObject so zero ghost colonists remain in colony rosters or priority solvers.
+  - **Attributes & appearance**: snapshots `50%` of pre-infection living stats (after temporarily removing the `-100%` sickness debuff), driving movement speed via `Athletics` and melee damage via `Strength`/`Digging`. Retains original `Personality`, hair/face overrides, spore locomotion overrides, necrotic green tint, and `FXHelpers`-created `spore_fx_kanim` loop.
+  - **AI, sight & contagion**:
+    - Uses custom `ZombiePathFinderAbilities` (respects locked door permissions; blocks Transit Tubes, Hover, and Swim nav types) with `UpdateTarget` chase tracking, clean `Fallers`/`Gravities` clearing during navigation, and a `2.5 s` stuck-transition watchdog (ignoring legitimate door waits).
+    - Scans for living **uninfected** (no `ZombieSickness`) Duplicants on the same asteroid within **`< 32` tiles** Euclidean distance and unobstructed line-of-sight (`Grid.VisibilityTest`, sees through glass/mesh/airflow tiles, blocked by opaque solid tiles).
+    - Attacks visible reachable targets using bare-hand punch overrides (`anim_out_of_reach_destructive_low/high_kanim`, fallback `anim_break_kanim`) + `AttackSplashId` hit sparks and spore splash (`50,000` germs on cell / `10,000` on target surface).
+    - **Chain zombification**: any Duplicant killed or incapacitated by a zombie immediately transforms into a new hostile zombie on the spot.
+    - When no target is visible, wanders aimlessly while continuously spraying Zombie Spores (`10,000/s` wandering, `20,000/s` chasing, capped at `200M`/cell; bursts `300,000` spores + drops `4 kg` contaminated `RotPile` on defeat).
+- **Compact sickness tooltips**: collapses excess blank lines (`\n{3,}` → `\n\n`) in `SicknessInstance.ResolveString` and normalizes symptom formatting across Slimelung, Food Poisoning, and Zombie Spores.
+
+<p align="center">
+  <img src="docs/images/zombie_spore_zombification.png" alt="Zombie Spores zombification transforming a Duplicant into a hostile creature" width="49%" />
+  &nbsp;
+  <img src="docs/images/zombie_spore_germ_spray.png" alt="Zombified Duplicant spraying Zombie Spores along its path" width="49%" />
+  <br /><sub>Left: cycle-4 zombification into a hostile infected Duplicant &nbsp;|&nbsp; Right: continuous Zombie Spore emission seen in the Disease Overlay</sub>
+</p>
+
 ---
 
 ## 6. Debug Tools & Live Hot-Patch Bridge
@@ -599,6 +656,14 @@ In native debug mode (`DebugHandler.enabled`), selecting a **Planter Box**, **Fa
 - Instantly plant or replace any compatible crop (ignoring seed inventory and resource discovery).
 - Set the current plant to mature immediately.
 - Clear the plot without dropping stored fertilizer or piped liquid.
+
+### Debug-Mode Duplicant Sickness Panel
+
+In native debug mode (`DebugHandler.enabled`), selecting a **living Duplicant** opens a docked UI (`DebugDupeSicknessPanel.cs`) next to the Details Screen to:
+
+- Toggle-infect or immediately cure any sickness registered in `Db.Get().Sicknesses` (automatically clears matching recovery antibodies when infecting).
+- Advance all active sicknesses by **`+0.25` cycle** (`150 s`), refreshing progressive Slimelung and Zombie Spores effects (and triggering cycle-4 zombification) immediately even while paused.
+- **Cure All** active sicknesses in one click.
 
 ### Loopback Debug HTTP Bridge & Hot-Patch Loader
 
@@ -694,6 +759,7 @@ Oni-Utils/
 ├── PrintingPodBiasPatch.cs           # Printing Pod bias selector, strict discovery & cycle-scaled rarity
 ├── TelepadLogicPatch.cs              # Printing Pod logic I/O (ready green signal & rising-edge auto-print)
 ├── DebugPlotPlantPanel.cs            # Debug-mode docked UI to set/mature/clear crops on farm plots
+├── DebugDupeSicknessPanel.cs         # Debug-mode docked UI to infect, advance (+0.25 cycle), or cure Duplicant sicknesses
 ├── MinionAttackAndFleePatch.cs       # Attack Duplicants/Bionics, flee all others, suppress Mourning
 ├── GeoTunerOverpressurePatch.cs      # Scale geyser maxPressure proportionally with GeoTuner output
 ├── BuildToolRectFillPatch.cs         # Shift + Drag rectangular fill build with native drag box & batched FX
@@ -702,6 +768,9 @@ Oni-Utils/
 ├── DiseaseOverlayEnhanced.cs         # All-source Disease Overlay (F9) with native multi-select legend filters
 ├── DiseaseSensorEnhancedPatch.cs     # Radius-6 LOS circular Germ Sensor & strictest-threshold pickup block
 ├── RadiationLightEnhancedPatch.cs    # 4-way mountable Radiation Lamp with 4-layer concentric Constant emitters
+├── SlimeSicknessEnhancedPatch.cs     # 10-cycle Slimelung with progressive BreathMax/O2-pressure penalties & safeguards
+├── FoodSicknessEnhancedPatch.cs      # Enhanced Food Poisoning: 3× interrupting VomitChore (300k germs), +100% toilet germs, +20% kcal & Grisly Meal
+├── ZombieSicknessEnhancedPatch.cs    # Reworked Zombie Spores: 3-cycle 0%→-100% debuff, hostile zombification, punch FX, kill-to-zombie & compact tooltips
 ├── tools/
 │   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
 │   ├── generate_germfilter_kanim.py  # Cutouts & BILD/ANIM generator for oniutils_germfilter (body/place/ui)
