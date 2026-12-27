@@ -392,7 +392,7 @@ namespace OniUtils
         public static readonly Chore.Precondition NotInRestrictedTransferArm = new Chore.Precondition
         {
             id = "OniUtils_NotInRestrictedTransferArm",
-            description = "该碎片位于禁止复制人拾取的设备范围内",
+            description = "该碎片位于禁止复制人拾取的范围内",
             sortOrder = -2,
             canExecuteOnAnyThread = true,
             fn = CheckNotRestrictedForClearable
@@ -499,7 +499,7 @@ namespace OniUtils
 
         public static bool IsFloorDebrisBlockedForMinionThreadSafe(Pickupable pickupable, int carrierId)
         {
-            if (!HasAnyRestrictedCells || pickupable == null)
+            if ((!HasAnyRestrictedCells && !DiseaseSensorEnhanced.HasAnyThresholdCells) || pickupable == null)
             {
                 return false;
             }
@@ -517,7 +517,13 @@ namespace OniUtils
                 return false;
             }
 
-            return IsCellRestrictedThreadSafe(pickupable.cachedCell) && IsMinionInstanceIdThreadSafe(carrierId);
+            if (!IsMinionInstanceIdThreadSafe(carrierId))
+            {
+                return false;
+            }
+
+            return IsCellRestrictedThreadSafe(pickupable.cachedCell)
+                || DiseaseSensorEnhanced.IsPickupableBlockedByThresholdThreadSafe(pickupable);
         }
 
         public static bool IsFloorDebrisInCells(Pickupable pickupable, HashSet<int> cells)
@@ -538,7 +544,7 @@ namespace OniUtils
 
         private static bool CheckNotRestrictedForClearable(ref Chore.Precondition.Context context, object data)
         {
-            if (!HasAnyRestrictedCells)
+            if (!HasAnyRestrictedCells && !DiseaseSensorEnhanced.HasAnyThresholdCells)
             {
                 return true;
             }
@@ -756,7 +762,7 @@ namespace OniUtils
     {
         public static void Postfix(FetchAreaChore.StatesInstance __instance, Chore.Precondition.Context context)
         {
-            if (!TransferArmPickupRestrictManager.HasAnyRestrictedCells
+            if ((!TransferArmPickupRestrictManager.HasAnyRestrictedCells && !DiseaseSensorEnhanced.HasAnyThresholdCells)
                 || __instance == null
                 || context.consumerState.prefabid == null
                 || !TransferArmPickupRestrictManager.IsMinionInstanceIdThreadSafe(context.consumerState.prefabid.InstanceID))

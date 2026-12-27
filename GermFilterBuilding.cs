@@ -17,7 +17,7 @@ namespace OniUtils
             Strings.Add(prefix + ".NAME", STRINGS.UI.FormatAsLink("滤菌器", BuildingId.ToUpperInvariant()));
             Strings.Add(
                 prefix + ".DESC",
-                "从污染水中提取活性病菌与干物质，并同水凝聚为菌泥。干物质缓冲满额后，其余液体将直接流过。");
+                "从污染水中滤出病菌与干物质，并同水凝结为菌泥。内部干物质储满后，其余液体将直接流过。");
             Strings.Add(
                 prefix + ".EFFECT",
                 "提取" + STRINGS.UI.FormatAsLink("污染水", "DIRTYWATER")
@@ -130,6 +130,14 @@ namespace OniUtils
             {
                 UnityEngine.Object.DestroyImmediate(dispenser);
             }
+
+            if (go.TryGetComponent<RequireInputs>(out RequireInputs requireInputs) && requireInputs != null)
+            {
+                // Never stall internal slime crafting when the liquid input pipe is empty or disconnected.
+                requireInputs.requireConduitHasMass = false;
+                requireInputs.SetRequirements(power: true, conduit: false);
+                requireInputs.visualizeRequirements = RequireInputs.Requirements.AllPower;
+            }
         }
     }
 
@@ -137,15 +145,18 @@ namespace OniUtils
     /// Three-buffer germ filter ("水 + 干物质 + 生物病菌 -> 菌泥"):
     ///   - 1 kg SlimeMold = 2/3 kg Water + 1/3 kg Dry Matter + 5,000,000 biological germs (reverse of Algae Distiller).
     ///   - Polluted Water splits into 5% extractable Dry Matter and 95% Water.
-    ///   - Internal capacities: Water 20 kg, Dry Matter 10 kg, Germs 150,000,000 (crafts &amp; drops 1 kg SlimeMold whenever ready).
+    ///   - Internal capacities: Water 20 kg, Dry Matter 10 kg, Germs 150,000,000.
+    ///   - Crafts SlimeMold at up to 1,500 g/s via ISim200ms independently of liquid conduit input
+    ///     (drops 1 kg SlimeMold chunks whenever stored mass reaches 1 kg).
     ///   - Only absorbs biological germs (excludes RadiationSickness) from liquids at &gt;= 25,000 germs/kg.
     ///   - Extracts Dry Matter even without germs until the Dry Matter buffer is full, then passes Polluted Water through.
     ///   - Pure Water tops up the Water buffer and passes through when full; any other liquid passes straight through.
     /// </summary>
     [KSerialization.SerializationConfig(KSerialization.MemberSerialization.OptIn)]
-    public class GermFilter : KMonoBehaviour, IGameObjectEffectDescriptor, ISaveLoadable
+    public class GermFilter : KMonoBehaviour, ISim200ms, IGameObjectEffectDescriptor, ISaveLoadable
     {
         public const float MaxInputRateKgPerSec = 1.0f;
+        public const float MaxSlimeProductionKgPerSec = 1.5f;
         public const double DryMatterExtractRatio = 0.05;
         public const double WaterFractionInPollutedWater = 1.0 - DryMatterExtractRatio;
         public const double WaterPerKgSlime = 2.0 / 3.0;
@@ -159,12 +170,13 @@ namespace OniUtils
         private const float LiquidConduitMaxMassKg = 10f;
         private const float FallbackTempK = 293.15f;
         private const double Eps = 1e-6;
+        private const double BufferSnapEps = 1e-5;
+        private const float ConduitEps = 1e-5f;
 
         private static readonly Tag SlimeTag = SimHashes.SlimeMold.CreateTag();
 
         private enum FilterState
         {
-            Disabled,
             Idle,
             Filtering,
             Buffering,
@@ -208,7 +220,9 @@ namespace OniUtils
         private int inputCell = -1;
         private int outputCell = -1;
 
-        private FilterState currentState = FilterState.Idle;
+        private FilterState liquidState = FilterState.Idle;
+        private bool liquidActive;
+        private bool craftingActive;
         private float lastConcentration;
         private SimHashes lastPassElement = SimHashes.Vacuum;
 
@@ -227,6 +241,14 @@ namespace OniUtils
             if (TryGetComponent<ConduitConsumer>(out ConduitConsumer consumer) && consumer != null)
             {
                 consumer.isConsuming = false;
+            }
+
+            if (TryGetComponent<RequireInputs>(out RequireInputs requireInputs) && requireInputs != null)
+            {
+                // Never stall internal slime crafting when the liquid input pipe is empty or disconnected.
+                requireInputs.requireConduitHasMass = false;
+                requireInputs.SetRequirements(power: true, conduit: false);
+                requireInputs.visualizeRequirements = RequireInputs.Requirements.AllPower;
             }
 
             if (TryGetComponent<RequireOutputs>(out RequireOutputs requireOutputs) && requireOutputs != null)
@@ -254,6 +276,74 @@ namespace OniUtils
             base.OnCleanUp();
         }
 
+        public void Sim200ms(float dt)
+        {
+            if (operational == null || !operational.IsOperational)
+            {
+                craftingActive = false;
+                liquidActive = false;
+                liquidState = FilterState.Idle;
+                operational?.SetActive(false);
+                return;
+            }
+
+            double maxCraftableKg = Math.Min(
+                waterKg / WaterPerKgSlime,
+                Math.Min(dryMatterKg / DryMatterPerKgSlime, germCount / (double)GermsPerKgSlime));
+            double craftKg = Math.Min(maxCraftableKg, MaxSlimeProductionKgPerSec * dt);
+
+            if (craftKg > Eps)
+            {
+                waterKg = Math.Max(0.0, waterKg - craftKg * WaterPerKgSlime);
+                if (waterKg < Eps)
+                {
+                    waterKg = 0.0;
+                }
+
+                dryMatterKg = Math.Max(0.0, dryMatterKg - craftKg * DryMatterPerKgSlime);
+                if (dryMatterKg < Eps)
+                {
+                    dryMatterKg = 0.0;
+                }
+
+                long germsToConsume = Math.Min(germCount, Math.Max(1L, (long)Math.Round(craftKg * GermsPerKgSlime)));
+                germCount -= germsToConsume;
+                if (germCount <= 0)
+                {
+                    germCount = 0;
+                    germIdx = byte.MaxValue;
+                }
+
+                storage.AddOre(
+                    SimHashes.SlimeMold,
+                    (float)craftKg,
+                    lastTemperatureK > 0f ? lastTemperatureK : FallbackTempK,
+                    byte.MaxValue,
+                    0,
+                    keep_zero_mass: false,
+                    do_disease_transfer: false);
+
+                if (DiscoveredResources.Instance != null)
+                {
+                    Element slimeElem = ElementLoader.FindElementByHash(SimHashes.SlimeMold);
+                    if (slimeElem != null)
+                    {
+                        DiscoveredResources.Instance.Discover(slimeElem.tag, slimeElem.materialCategory);
+                    }
+                }
+
+                craftingActive = true;
+            }
+            else
+            {
+                craftingActive = false;
+            }
+
+            DropReadySlime();
+
+            operational.SetActive(liquidActive || craftingActive);
+        }
+
         private void OnConduitTick(float dt)
         {
             if (Game.Instance == null || Game.Instance.liquidConduitFlow == null)
@@ -263,20 +353,20 @@ namespace OniUtils
 
             if (!operational.IsOperational)
             {
-                currentState = FilterState.Disabled;
+                liquidActive = false;
+                craftingActive = false;
+                liquidState = FilterState.Idle;
                 operational.SetActive(false);
                 return;
             }
-
-            // Always try flushing ready 1 kg slime batches before reading new input
-            TryCraftAndDropSlime();
 
             ConduitFlow flow = Game.Instance.liquidConduitFlow;
             ConduitFlow.ConduitContents inContents = flow.GetContents(inputCell);
             if (inContents.mass <= 0f)
             {
-                currentState = FilterState.Idle;
-                operational.SetActive(false);
+                liquidActive = false;
+                liquidState = FilterState.Idle;
+                operational.SetActive(craftingActive);
                 return;
             }
 
@@ -306,7 +396,7 @@ namespace OniUtils
                 HandlePassThrough(flow, inContents, outContents, outSpace, FilterState.WrongElementPassThrough, false);
             }
 
-            TryCraftAndDropSlime();
+            operational.SetActive(liquidActive || craftingActive);
         }
 
         private void HandleDirtyWater(
@@ -320,129 +410,147 @@ namespace OniUtils
             long germRoom,
             float dt)
         {
-            double rateLimit = MaxInputRateKgPerSec * dt;
-
-            // Case 1A: Both water and dry matter buffers have room -> absorb both directly (no liquid emitted).
-            if (waterRoom > Eps && dryRoom > Eps)
+            if (dryRoom <= BufferSnapEps)
             {
-                double maxByWater = waterRoom / WaterFractionInPollutedWater;
-                double maxByDry = dryRoom / DryMatterExtractRatio;
-                float takeKg = (float)Math.Min(Math.Min(rateLimit, inContents.mass), Math.Min(maxByWater, maxByDry));
-                if (takeKg < 0.001f)
-                {
-                    currentState = FilterState.Idle;
-                    operational.SetActive(false);
-                    return;
-                }
-
-                ConduitFlow.ConduitContents removed = flow.RemoveElement(inputCell, takeKg);
-                if (removed.mass <= 0f)
-                {
-                    currentState = FilterState.Idle;
-                    operational.SetActive(false);
-                    return;
-                }
-
-                double dryGain = removed.mass * DryMatterExtractRatio;
-                double waterGain = removed.mass - dryGain;
-                BlendTemperature(waterKg + dryMatterKg, removed.mass, removed.temperature);
-                dryMatterKg = Math.Min(MaxDryMatterKg, dryMatterKg + dryGain);
-                waterKg = Math.Min(MaxWaterKg, waterKg + waterGain);
-
-                bool absorbedGerms = false;
-                if (hasQualifyingGerms && germRoom > 0)
-                {
-                    long takeGerms = Math.Min(removed.diseaseCount, germRoom);
-                    if (takeGerms > 0)
-                    {
-                        AddGermsToBuffer(removed.diseaseIdx, takeGerms);
-                        absorbedGerms = true;
-                    }
-                }
-
-                currentState = absorbedGerms ? FilterState.Filtering : FilterState.Buffering;
-                operational.SetActive(true);
-                return;
+                dryMatterKg = MaxDryMatterKg;
+                dryRoom = 0.0;
             }
 
-            // Case 1B: Water buffer is full, dry matter buffer has room -> extract dry matter, output clean Water.
-            if (waterRoom <= Eps && dryRoom > Eps)
+            if (waterRoom <= BufferSnapEps)
             {
-                if (outContents.mass > 0f && outContents.element != SimHashes.Water)
-                {
-                    currentState = FilterState.Blocked;
-                    operational.SetActive(false);
-                    return;
-                }
+                waterKg = MaxWaterKg;
+                waterRoom = 0.0;
+            }
 
+            // Case 1: Unified dry-matter extraction + water buffer top-up + excess clean Water output.
+            if (dryRoom > 0.0)
+            {
+                double rateLimit = MaxInputRateKgPerSec * dt;
                 double maxByDry = dryRoom / DryMatterExtractRatio;
-                double maxByOut = outSpace / WaterFractionInPollutedWater;
-                float takeKg = (float)Math.Min(
-                    Math.Min(rateLimit, inContents.mass),
-                    Math.Min(maxByDry, maxByOut));
-                if (takeKg < 0.001f)
+                bool canOutputWater = (outContents.mass <= 0f || outContents.element == SimHashes.Water) && outSpace > ConduitEps;
+
+                if (maxByDry < ConduitEps)
                 {
-                    currentState = FilterState.Blocked;
-                    operational.SetActive(false);
+                    dryMatterKg = MaxDryMatterKg;
+                    dryRoom = 0.0;
+                }
+                else if (!canOutputWater && waterRoom <= 0.0)
+                {
+                    liquidActive = false;
+                    liquidState = FilterState.Blocked;
                     return;
                 }
-
-                ConduitFlow.ConduitContents removed = flow.RemoveElement(inputCell, takeKg);
-                if (removed.mass <= 0f)
+                else
                 {
-                    currentState = FilterState.Idle;
-                    operational.SetActive(false);
-                    return;
-                }
+                    double maxByWaterAndOut = canOutputWater
+                        ? (waterRoom + outSpace) / WaterFractionInPollutedWater
+                        : waterRoom / WaterFractionInPollutedWater;
+                    double desiredTake = Math.Min(Math.Min(rateLimit, inContents.mass), Math.Min(maxByDry, maxByWaterAndOut));
 
-                double dryGain = removed.mass * DryMatterExtractRatio;
-                float waterOut = (float)Math.Max(0.0, removed.mass - dryGain);
-                BlendTemperature(waterKg + dryMatterKg, dryGain, removed.temperature);
-                dryMatterKg = Math.Min(MaxDryMatterKg, dryMatterKg + dryGain);
+                    if (desiredTake <= 0.0)
+                    {
+                        liquidActive = false;
+                        liquidState = FilterState.Blocked;
+                        return;
+                    }
 
-                long absorbedGerms = 0;
-                if (hasQualifyingGerms && germRoom > 0)
-                {
-                    absorbedGerms = Math.Min(removed.diseaseCount, germRoom);
+                    if (desiredTake < ConduitEps)
+                    {
+                        if (inContents.mass < ConduitEps)
+                        {
+                            desiredTake = inContents.mass;
+                        }
+                        else if (!canOutputWater)
+                        {
+                            waterKg = MaxWaterKg;
+                            liquidActive = false;
+                            liquidState = FilterState.Blocked;
+                            return;
+                        }
+                    }
+
+                    ConduitFlow.ConduitContents removed = flow.RemoveElement(inputCell, (float)desiredTake);
+                    if (removed.mass <= 0f)
+                    {
+                        liquidActive = false;
+                        liquidState = FilterState.Idle;
+                        return;
+                    }
+
+                    double dryGain = removed.mass * DryMatterExtractRatio;
+                    double waterProduced = removed.mass - dryGain;
+                    double waterKeep = Math.Min(waterRoom, waterProduced);
+                    float waterOut = (float)Math.Max(0.0, waterProduced - waterKeep);
+
+                    BlendTemperature(waterKg + dryMatterKg, dryGain + waterKeep, removed.temperature);
+                    dryMatterKg = Math.Min(MaxDryMatterKg, dryMatterKg + dryGain);
+                    if (MaxDryMatterKg - dryMatterKg <= BufferSnapEps)
+                    {
+                        dryMatterKg = MaxDryMatterKg;
+                    }
+
+                    waterKg = Math.Min(MaxWaterKg, waterKg + waterKeep);
+                    if (MaxWaterKg - waterKg <= BufferSnapEps)
+                    {
+                        waterKg = MaxWaterKg;
+                    }
+
+                    long absorbedGerms = 0;
+                    if (hasQualifyingGerms && germRoom > 0)
+                    {
+                        absorbedGerms = Math.Min(removed.diseaseCount, germRoom);
+                        if (absorbedGerms > 0)
+                        {
+                            AddGermsToBuffer(removed.diseaseIdx, absorbedGerms);
+                        }
+                    }
+
+                    if (waterOut > 0f)
+                    {
+                        int outGerms = Math.Max(0, removed.diseaseCount - (int)absorbedGerms);
+                        byte outGermIdx = outGerms > 0 ? removed.diseaseIdx : byte.MaxValue;
+                        flow.AddElement(outputCell, SimHashes.Water, waterOut, removed.temperature, outGermIdx, outGerms);
+                    }
+
                     if (absorbedGerms > 0)
                     {
-                        AddGermsToBuffer(removed.diseaseIdx, absorbedGerms);
+                        liquidState = FilterState.Filtering;
                     }
-                }
+                    else if (waterOut > ConduitEps)
+                    {
+                        liquidState = FilterState.ExtractingDryMatter;
+                    }
+                    else
+                    {
+                        liquidState = FilterState.Buffering;
+                    }
 
-                int outGerms = Math.Max(0, removed.diseaseCount - (int)absorbedGerms);
-                byte outGermIdx = outGerms > 0 ? removed.diseaseIdx : byte.MaxValue;
-                if (waterOut > 0f)
-                {
-                    flow.AddElement(outputCell, SimHashes.Water, waterOut, removed.temperature, outGermIdx, outGerms);
+                    liquidActive = true;
+                    return;
                 }
-
-                currentState = absorbedGerms > 0 ? FilterState.Filtering : FilterState.ExtractingDryMatter;
-                operational.SetActive(true);
-                return;
             }
 
-            // Case 1C: Dry matter buffer is full -> pass Polluted Water through (still absorbing qualifying germs if room exists).
-            if (outContents.mass > 0f && outContents.element != SimHashes.DirtyWater)
+            // Case 2: Dry matter buffer is full -> pass Polluted Water through (still absorbing qualifying germs if room exists).
+            if ((outContents.mass > 0f && outContents.element != SimHashes.DirtyWater) || outSpace <= ConduitEps)
             {
-                currentState = FilterState.Blocked;
-                operational.SetActive(false);
+                liquidActive = false;
+                liquidState = FilterState.Blocked;
                 return;
             }
 
             float passKg = Mathf.Min(inContents.mass, outSpace);
-            if (passKg < 0.001f)
+            if (passKg <= 0f)
             {
-                currentState = FilterState.Blocked;
-                operational.SetActive(false);
+                liquidActive = false;
+                liquidState = FilterState.Blocked;
                 return;
             }
 
             ConduitFlow.ConduitContents passed = flow.RemoveElement(inputCell, passKg);
             if (passed.mass <= 0f)
             {
-                currentState = FilterState.Idle;
-                operational.SetActive(false);
+                liquidActive = false;
+                liquidState = FilterState.Idle;
                 return;
             }
 
@@ -462,13 +570,13 @@ namespace OniUtils
 
             if (germTaken > 0)
             {
-                currentState = FilterState.Filtering;
-                operational.SetActive(true);
+                liquidState = FilterState.Filtering;
+                liquidActive = true;
             }
             else
             {
-                currentState = hasQualifyingGerms ? FilterState.DryBufferFullPassThrough : FilterState.LowConcentrationPassThrough;
-                operational.SetActive(false);
+                liquidState = hasQualifyingGerms ? FilterState.DryBufferFullPassThrough : FilterState.LowConcentrationPassThrough;
+                liquidActive = false;
             }
         }
 
@@ -482,63 +590,96 @@ namespace OniUtils
             long germRoom,
             float dt)
         {
-            if (waterRoom > Eps)
+            if (waterRoom <= BufferSnapEps)
             {
-                float takeKg = (float)Math.Min(Math.Min(MaxInputRateKgPerSec * dt, inContents.mass), waterRoom);
-                if (takeKg < 0.001f)
-                {
-                    currentState = FilterState.Idle;
-                    operational.SetActive(false);
-                    return;
-                }
-
-                ConduitFlow.ConduitContents removed = flow.RemoveElement(inputCell, takeKg);
-                if (removed.mass <= 0f)
-                {
-                    currentState = FilterState.Idle;
-                    operational.SetActive(false);
-                    return;
-                }
-
-                BlendTemperature(waterKg + dryMatterKg, removed.mass, removed.temperature);
-                waterKg = Math.Min(MaxWaterKg, waterKg + removed.mass);
-
-                bool absorbedGerms = false;
-                if (hasQualifyingGerms && germRoom > 0)
-                {
-                    long takeGerms = Math.Min(removed.diseaseCount, germRoom);
-                    if (takeGerms > 0)
-                    {
-                        AddGermsToBuffer(removed.diseaseIdx, takeGerms);
-                        absorbedGerms = true;
-                    }
-                }
-
-                currentState = absorbedGerms ? FilterState.Filtering : FilterState.Buffering;
-                operational.SetActive(true);
-                return;
+                waterKg = MaxWaterKg;
+                waterRoom = 0.0;
             }
 
-            if (outContents.mass > 0f && outContents.element != SimHashes.Water)
+            if (waterRoom > 0.0)
             {
-                currentState = FilterState.Blocked;
-                operational.SetActive(false);
+                if (waterRoom < ConduitEps)
+                {
+                    waterKg = MaxWaterKg;
+                    waterRoom = 0.0;
+                }
+                else
+                {
+                    double rateLimit = MaxInputRateKgPerSec * dt;
+                    bool canOutputWater = (outContents.mass <= 0f || outContents.element == SimHashes.Water) && outSpace > ConduitEps;
+                    double absorbCap = Math.Min(rateLimit, waterRoom);
+                    double desiredTake = canOutputWater
+                        ? Math.Min(inContents.mass, absorbCap + outSpace)
+                        : Math.Min(inContents.mass, absorbCap);
+
+                    if (desiredTake <= 0.0)
+                    {
+                        liquidActive = false;
+                        liquidState = FilterState.Blocked;
+                        return;
+                    }
+
+                    ConduitFlow.ConduitContents removed = flow.RemoveElement(inputCell, (float)desiredTake);
+                    if (removed.mass <= 0f)
+                    {
+                        liquidActive = false;
+                        liquidState = FilterState.Idle;
+                        return;
+                    }
+
+                    double waterKeep = Math.Min(waterRoom, removed.mass);
+                    float waterOut = (float)Math.Max(0.0, removed.mass - waterKeep);
+
+                    BlendTemperature(waterKg + dryMatterKg, waterKeep, removed.temperature);
+                    waterKg = Math.Min(MaxWaterKg, waterKg + waterKeep);
+                    if (MaxWaterKg - waterKg <= BufferSnapEps)
+                    {
+                        waterKg = MaxWaterKg;
+                    }
+
+                    long absorbedGerms = 0;
+                    if (hasQualifyingGerms && germRoom > 0)
+                    {
+                        absorbedGerms = Math.Min(removed.diseaseCount, germRoom);
+                        if (absorbedGerms > 0)
+                        {
+                            AddGermsToBuffer(removed.diseaseIdx, absorbedGerms);
+                        }
+                    }
+
+                    if (waterOut > 0f)
+                    {
+                        int outGerms = Math.Max(0, removed.diseaseCount - (int)absorbedGerms);
+                        byte outGermIdx = outGerms > 0 ? removed.diseaseIdx : byte.MaxValue;
+                        flow.AddElement(outputCell, SimHashes.Water, waterOut, removed.temperature, outGermIdx, outGerms);
+                    }
+
+                    liquidState = absorbedGerms > 0 ? FilterState.Filtering : FilterState.Buffering;
+                    liquidActive = true;
+                    return;
+                }
+            }
+
+            if ((outContents.mass > 0f && outContents.element != SimHashes.Water) || outSpace <= ConduitEps)
+            {
+                liquidActive = false;
+                liquidState = FilterState.Blocked;
                 return;
             }
 
             float passKg = Mathf.Min(inContents.mass, outSpace);
-            if (passKg < 0.001f)
+            if (passKg <= 0f)
             {
-                currentState = FilterState.Blocked;
-                operational.SetActive(false);
+                liquidActive = false;
+                liquidState = FilterState.Blocked;
                 return;
             }
 
             ConduitFlow.ConduitContents passed = flow.RemoveElement(inputCell, passKg);
             if (passed.mass <= 0f)
             {
-                currentState = FilterState.Idle;
-                operational.SetActive(false);
+                liquidActive = false;
+                liquidState = FilterState.Idle;
                 return;
             }
 
@@ -556,8 +697,8 @@ namespace OniUtils
             byte remainingGermIdx = remainingGerms > 0 ? passed.diseaseIdx : byte.MaxValue;
             flow.AddElement(outputCell, SimHashes.Water, passed.mass, passed.temperature, remainingGermIdx, remainingGerms);
 
-            currentState = germTaken > 0 ? FilterState.Filtering : FilterState.WaterBufferFullPassThrough;
-            operational.SetActive(germTaken > 0);
+            liquidState = germTaken > 0 ? FilterState.Filtering : FilterState.WaterBufferFullPassThrough;
+            liquidActive = germTaken > 0;
         }
 
         private void HandlePassThrough(
@@ -568,18 +709,18 @@ namespace OniUtils
             FilterState state,
             bool setActive)
         {
-            if (outContents.mass > 0f && outContents.element != inContents.element)
+            if ((outContents.mass > 0f && outContents.element != inContents.element) || outSpace <= ConduitEps)
             {
-                currentState = FilterState.Blocked;
-                operational.SetActive(false);
+                liquidActive = false;
+                liquidState = FilterState.Blocked;
                 return;
             }
 
             float passKg = Mathf.Min(inContents.mass, outSpace);
-            if (passKg < 0.001f)
+            if (passKg <= 0f)
             {
-                currentState = FilterState.Blocked;
-                operational.SetActive(false);
+                liquidActive = false;
+                liquidState = FilterState.Blocked;
                 return;
             }
 
@@ -587,15 +728,15 @@ namespace OniUtils
             if (passed.mass > 0f)
             {
                 flow.AddElement(outputCell, passed.element, passed.mass, passed.temperature, passed.diseaseIdx, passed.diseaseCount);
-                currentState = state;
+                liquidState = state;
                 lastPassElement = passed.element;
             }
             else
             {
-                currentState = FilterState.Idle;
+                liquidState = FilterState.Idle;
             }
 
-            operational.SetActive(setActive);
+            liquidActive = setActive;
         }
 
         private void BlendTemperature(double currentMass, double addedMass, float addedTempK)
@@ -639,42 +780,8 @@ namespace OniUtils
             }
         }
 
-        private void TryCraftAndDropSlime()
+        private void DropReadySlime()
         {
-            bool craftedAny = false;
-            while (waterKg + Eps >= WaterPerKgSlime
-                && dryMatterKg + Eps >= DryMatterPerKgSlime
-                && germCount >= GermsPerKgSlime)
-            {
-                waterKg = Math.Max(0.0, waterKg - WaterPerKgSlime);
-                dryMatterKg = Math.Max(0.0, dryMatterKg - DryMatterPerKgSlime);
-                germCount -= GermsPerKgSlime;
-                if (germCount <= 0)
-                {
-                    germCount = 0;
-                    germIdx = byte.MaxValue;
-                }
-
-                storage.AddOre(
-                    SimHashes.SlimeMold,
-                    SlimeDropThresholdKg,
-                    lastTemperatureK > 0f ? lastTemperatureK : FallbackTempK,
-                    byte.MaxValue,
-                    0,
-                    keep_zero_mass: false,
-                    do_disease_transfer: false);
-                craftedAny = true;
-            }
-
-            if (craftedAny && DiscoveredResources.Instance != null)
-            {
-                Element slimeElem = ElementLoader.FindElementByHash(SimHashes.SlimeMold);
-                if (slimeElem != null)
-                {
-                    DiscoveredResources.Instance.Discover(slimeElem.tag, slimeElem.materialCategory);
-                }
-            }
-
             if (storage != null && storage.GetMassAvailable(SlimeTag) >= SlimeDropThresholdKg)
             {
                 CellOffset chuteCellOffset = building.GetRotatedOffset(new CellOffset(1, 0));
@@ -701,20 +808,20 @@ namespace OniUtils
             }
 
             descriptors.Add(new Descriptor(
-                "输入：污染水 / 水（最高 1 千克/秒）",
-                "污染水可提供 5% 干物质与 95% 水；水仅补充水缓冲。",
+                "污染水 / 水：最高 1 千克/秒",
+                "从污染水中提取 5% 干物质与 95% 水；水仅补充内部储水量。",
                 Descriptor.DescriptorType.Requirement));
             descriptors.Add(new Descriptor(
-                "菌泥配方：1 千克（凑满即吐）",
-                "消耗 0.67 千克水 + 0.33 千克干物质 + 500 万生物病菌。",
+                "菌泥：最高 1500 克/秒",
+                "每产出 1 千克菌泥消耗 667 克水、333 克干物质与 500 万病菌，每满 1 千克排出；有存料时无需进液即可产出。",
                 Descriptor.DescriptorType.Effect));
             descriptors.Add(new Descriptor(
-                "病菌门槛：25,000 个/千克",
-                "仅吸收达到此浓度的生物病菌（辐射除外）。",
+                "最低病菌浓度：25,000 个/千克",
+                "仅滤取达到此浓度的生物病菌（不含辐射）。",
                 Descriptor.DescriptorType.Requirement));
             descriptors.Add(new Descriptor(
-                "缓冲上限：水 20 kg / 干物质 10 kg / 病菌 1.5 亿",
-                "干物质缓冲满额后，污染水将原样排出。",
+                "内部容量：水 20 千克 / 干物质 10 千克 / 病菌 1.5 亿",
+                "干物质储满后，污染水将直接通过输出管道。",
                 Descriptor.DescriptorType.Effect));
         }
 
@@ -735,7 +842,7 @@ namespace OniUtils
             filterStatusItem = new StatusItem(
                 "OniUtils_GermFilterStatus",
                 "滤菌器状态",
-                "实时缓冲与过滤状态",
+                "当前储量与运行状态",
                 "dash",
                 StatusItem.IconType.Info,
                 NotificationType.Neutral,
@@ -751,30 +858,42 @@ namespace OniUtils
                         return str;
                     }
 
-                    switch (gf.currentState)
+                    if (gf.operational == null || !gf.operational.IsOperational)
                     {
+                        return "已停用";
+                    }
+
+                    switch (gf.liquidState)
+                    {
+                        case FilterState.Blocked:
+                            return "输出管道堵塞";
                         case FilterState.Filtering:
-                            return $"滤菌中：{BiologicalGermUtil.GetGermDisplayName(gf.germIdx)}";
+                            return $"正在过滤：{BiologicalGermUtil.GetGermDisplayName(gf.germIdx)}";
                         case FilterState.Buffering:
-                            return "蓄料中（水/干物质）";
+                            return "正在储液";
                         case FilterState.ExtractingDryMatter:
-                            return "提取干物质（排出净水）";
+                            return "正在提取干物质";
+                    }
+
+                    if (gf.craftingActive)
+                    {
+                        return "正在合成菌泥";
+                    }
+
+                    switch (gf.liquidState)
+                    {
                         case FilterState.LowConcentrationPassThrough:
-                            return $"直通污水（{BiologicalGermUtil.FormatGermCount(gf.lastConcentration)} / {BiologicalGermUtil.FormatGermCount(MinGermConcentrationPerKg)}/kg）";
+                            return $"液体直接通过（浓度不足：{BiologicalGermUtil.FormatGermCount(gf.lastConcentration)} 个/千克）";
                         case FilterState.DryBufferFullPassThrough:
-                            return "直通污水（干物质已满）";
+                            return "液体直接通过（干物质已满）";
                         case FilterState.WaterBufferFullPassThrough:
-                            return "直通净水（水缓冲已满）";
+                            return "液体直接通过（储水已满）";
                         case FilterState.WrongElementPassThrough:
                             Element el = ElementLoader.FindElementByHash(gf.lastPassElement);
                             string name = el != null ? el.name : gf.lastPassElement.ToString();
-                            return $"直通中（{name}）";
-                        case FilterState.Blocked:
-                            return "输出管道堵塞";
-                        case FilterState.Disabled:
-                            return "已停机";
+                            return $"液体直接通过（{name}）";
                         default:
-                            return "待机（等待液体输入）";
+                            return "等待液体输入";
                     }
                 });
 
@@ -787,10 +906,10 @@ namespace OniUtils
                 }
 
                 string germLabel = gf.germCount > 0 ? BiologicalGermUtil.GetGermDisplayName(gf.germIdx) : "无";
-                return $"水缓冲：{gf.waterKg:F2} / {MaxWaterKg:F0} 千克\n"
+                return $"储水量：{gf.waterKg:F2} / {MaxWaterKg:F0} 千克\n"
                     + $"干物质：{gf.dryMatterKg:F2} / {MaxDryMatterKg:F0} 千克\n"
-                    + $"病菌缓冲：{BiologicalGermUtil.FormatGermCount(gf.germCount)} / {BiologicalGermUtil.FormatGermCount(MaxGermCount)}（{germLabel}）\n"
-                    + $"最近进水：{BiologicalGermUtil.FormatGermCount(gf.lastConcentration)}/kg（门槛 {BiologicalGermUtil.FormatGermCount(MinGermConcentrationPerKg)}/kg）";
+                    + $"病菌储量：{BiologicalGermUtil.FormatGermCount(gf.germCount)} / {BiologicalGermUtil.FormatGermCount(MaxGermCount)}（{germLabel}）\n"
+                    + $"当前输入浓度：{BiologicalGermUtil.FormatGermCount(gf.lastConcentration)} 个/千克（最低 {BiologicalGermUtil.FormatGermCount(MinGermConcentrationPerKg)} 个/千克）";
             };
         }
     }

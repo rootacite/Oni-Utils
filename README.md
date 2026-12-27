@@ -42,6 +42,10 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Corpse Germ Breeding & Germ Filter (`滤菌器`)](#corpse-germ-breeding--germ-filter-滤菌器)
   - [Shift + Drag Rectangular Fill Building](#shift--drag-rectangular-fill-building)
   - [Fast-Worker `PendingCompletion` Deadlock Fix](#fast-worker-pendingcompletion-deadlock-fix)
+  - [Auto-Dig Entombed Buildings](#auto-dig-entombed-buildings)
+  - [Enhanced Disease Overlay (`F9`) & Native Source Filters](#enhanced-disease-overlay-f9--native-source-filters)
+  - [Enhanced Germ Sensor (Circular LOS Range & Threshold Pickup Block)](#enhanced-germ-sensor-circular-los-range--threshold-pickup-block)
+  - [Enhanced Radiation Lamp (4-Way Mount & Exponential Cone Spill)](#enhanced-radiation-lamp-4-way-mount--exponential-cone-spill)
 - [6. Debug Tools & Live Hot-Patch Bridge](#6-debug-tools--live-hot-patch-bridge)
   - [Debug-Mode Farm Plot Plant Selector](#debug-mode-farm-plot-plant-selector)
   - [Loopback Debug HTTP Bridge & Hot-Patch Loader](#loopback-debug-http-bridge--hot-patch-loader)
@@ -66,9 +70,9 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Priorities (`P`)** | Per-world priority stats, `+/-1` global shift, tracking & off-screen arrows | `PriorityStatsAnalyzer.cs`, `PriorityStatsPanel.cs`, `PriorityOverlayView.cs` |
 | **Priorities (`P`)** | `Sort` mode (`Double-tap P` / `Shift+P`) DAG sequencing, WCC dynamic colors, Ctrl grouping, save persistence & duplicant continuity | `PriorityDagManager.cs`, `PrioritySortController.cs`, `PriorityManagementPatches.cs` |
 | **Priorities (`L`)** | Per-asteroid one-shot `智能设置` & 3 s `动态接管` (live attributes/buffs, active-facility quotas, Sweep recognition, non-interruption shield, grayed-out locked UI, native `NotificationType.Neutral` staffing shortage alerts) | `SmartPrioritySolver.cs`, `SmartPriorityManager.cs`, `SmartPriorityUI.cs` |
-| **Routing** | Smart Chore Routing (`ChoreConsumer.ChooseChore` continuous utility scoring + craft-chain stickiness, 6 s soft target reservations, safe empty-handed recall & local material pickup; toggleable in Mod Options) | `SmartChoreRouter.cs` |
+| **Routing** | Smart Chore Routing (`ChoreConsumer.ChooseChore` continuous utility scoring + craft-chain stickiness, 6 s soft target reservations, safe empty-handed recall, local material pickup & strict off-duty schedule respect; toggleable in Mod Options) | `SmartChoreRouter.cs` |
 | **Logistics** | Flydo forbidden from construction supply AND priority `>= 7` errands | `FetchDroneBuildSupplyPatch.cs`, `FetchDroneMaxPriorityPatch.cs` |
-| **Logistics** | Checkbox to forbid duplicants from picking up floor debris around Auto-Sweepers, Automatic Dispensers, Conveyor Chutes & Sweepy Docks | `TransferArmNoMinionPickupPatch.cs` |
+| **Logistics** | Checkbox to forbid duplicants from picking up floor debris around Auto-Sweepers, Automatic Dispensers, Conveyor Chutes & Sweepy Docks (also hosts Germ Sensor threshold pickup blocking) | `TransferArmNoMinionPickupPatch.cs` |
 | **Logistics** | Bulk Move-To button for matching items + parallel multi-duplicant hauling | `BulkMoveSimilarPatch.cs` |
 | **QoL** | Default player command priority raised from `5` to `7` (`Enable/Disable` preserves `> 7`) | `DefaultPriorityPatch.cs` |
 | **QoL** | Removes the "too much liquid" restriction on `MopTool` | `MopUnlimitedPatch.cs` |
@@ -80,9 +84,13 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **QoL** | Living Duplicants/Bionics can be targeted with Attack (`[T]` / menu); victim flees all other Duplicants, dies directly without incapacitation, and triggers no Mourning buff | `MinionAttackAndFleePatch.cs` |
 | **QoL** | GeoTuner scales target geyser's overpressure limit (`maxPressure`) by the same percentage as its output boost | `GeoTunerOverpressurePatch.cs` |
 | **QoL** | Printing Pod bias selector (`None`, `Duplicant` with optional profession/archetype targeting, `Critter`, `Metals & Manufactured`, `Non-metallic Minerals`, `Organics`): strictly discovered, deduplicated across 4 slots, rarity scales up to `75%` at cycle `1000`; plus automation I/O (output green when ready, rising-edge input auto-prints one random deliverable) | `PrintingPodBiasPatch.cs`, `TelepadLogicPatch.cs` |
-| **Bio / Industry** | Organic Duplicant corpses breed biological germs with saturation overflow (`4.5B` lifetime cap → `30 kg` Fossil, ~35 cycles for 2 Duplicants); paired 3×3 three-buffer **Germ Filter (`滤菌器`)** extracts `5%` dry matter & `>= 25k/kg` biological germs (`20 kg` Water / `10 kg` Dry / `150M` Germs buffers; drops `1 kg` SlimeMold whenever ready) | `CorpseGermBreederPatch.cs`, `GermFilterBuilding.cs`, `tools/generate_germfilter_kanim.py`, `anim/` |
+| **Bio / Industry** | Organic Duplicant corpses breed biological germs with saturation overflow (`4.5B` lifetime cap → `30 kg` Fossil, ~35 cycles for 2 Duplicants); paired 3×3 three-buffer **Germ Filter (`滤菌器`)** extracts `5%` dry matter & `>= 25k/kg` biological germs (`20 kg` Water / `10 kg` Dry / `150M` Germs buffers; crafts SlimeMold at up to `1500 g/s` even without liquid input, dropping `1 kg` chunks) | `CorpseGermBreederPatch.cs`, `GermFilterBuilding.cs`, `tools/generate_germfilter_kanim.py`, `anim/` |
 | **Building QoL** | `Shift + Drag` rectangular fill building (`BuildTool`, leaves pipes/wires straight-line drag untouched) with native drag box, valid/invalid tint, rotation update & batched audio | `BuildToolRectFillPatch.cs` |
 | **Bugfix** | Fixes the vanilla `MultitoolController` / `StandardWorker` 10-second `PendingCompletion` freeze when high-skill duplicants finish fast workables (e.g. lit tiles) before `pre` ends | `WorkerPendingCompletionFixPatch.cs` |
+| **QoL** | Automatically places tile dig errands on solid material entombing completed buildings, matching the building's priority and respecting manual cancellations | `AutoDigEntombedPatch.cs` |
+| **Disease (`F9`)** | Enhanced Disease Overlay tints any cell carrying germs on gas, liquid, solid tiles, buildings, debris, plants, critters/dupes, or conduits/rails (`alpha 0.30–0.96`), with native multi-select source filter checkboxes in the legend panel (pipes/rails OFF by default) | `DiseaseOverlayEnhanced.cs` |
+| **Disease / Auto** | Germ Sensor expanded to a radius-6 circular Auto-Sweeper-style LOS range scanning open-space/room germ sources (excludes pipes & rails); forbids Duplicants from picking up floor debris/bottles exceeding the sensor's threshold (strictest minimum when ranges overlap) | `DiseaseSensorEnhancedPatch.cs`, `TransferArmNoMinionPickupPatch.cs` |
+| **Radiation** | Radiation Lamp supports 4-way mounting (`R360` left/right/ceiling/floor with foundation monitoring), 4-layer concentric persistent `Constant` emitters (`rx=ry=16`, angles `90°/120°/150°/180°`, rads `96/48/24/12`) for flicker-free exponential spill outside the `±45°` cone, and an unoccluded radius-16 semicircle build/selection range preview | `RadiationLightEnhancedPatch.cs` |
 | **Debug / Dev** | In native debug mode (`DebugHandler.enabled`), selecting a Planter Box, Farm Tile, or Hydroponic Farm opens a docked UI to instantly plant/replace any compatible crop (ignoring seed inventory & discovery), set mature, or clear without dropping stored fertilizer/liquid | `DebugPlotPlantPanel.cs` |
 | **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP/1.1 debug bridge & dynamic in-memory Harmony hot-patch loader with atomic rollback (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
 
@@ -275,7 +283,8 @@ Prevents duplicants from scattering or walking away after finishing one step of 
 - **Lock-free continuity lease** (`SequenceContinuityLease`): when a duplicant finishes a step whose next unlocked step shares the same category, that duplicant gets a high-priority affinity boost (within `basic` priority class only: `personalPriority = 60`, `masterPriority = 9`, `priorityMod += 1000`):
   - **1.5 s** exclusive handoff window + **6.0 s** affinity window for same-category successors.
   - Soft-only affinity for remaining siblings inside a Ctrl group.
-  - Immediate lease release in `ChoreDriver.SetChore` Postfix if the duplicant picks something else.
+  - Immediate lease release in `ChoreDriver.SetChore` Postfix if the duplicant picks something else (or enters `Idle` while off-duty).
+  - Strictly checks `Schedulable.IsAllowed(Db.Get().ScheduleBlockTypes.Work)` (Red Alert allowed per vanilla): off-duty duplicants are never granted new continuity leases or woken for follow-up steps.
   - Never overrides survival needs (`personalNeeds`, `high`, `topPriority`, `compulsory`), schedule blocks, skills, or permissions.
 - `Prioritizable.OnCleanUp` also triggers wake-up for async tile destruction edge cases.
 
@@ -307,6 +316,7 @@ Toggleable live (default **ON**) from **Main Menu → Mods → `Oni-Utils` → �
   - Bidirectional hooks on `Diggable`, `Deconstructable`, `Constructable`, and `FetchAreaChore.StatesInstance.DeliverComplete` maintain `8 s` chain memory (`5`-tile radius, up to `+24 s` locality bonus) and `6 s` soft target reservations (`+80 s` handoff bonus for the owner; other duplicants `> 4` tiles away yield even during `!!` interruptions).
   - **Safe worker recall** (`TryRecallRecentWorker`, up to `15` tiles within `7 s` / `3` tiles of recent work): stops idle-walking or empty-handed `FetchAreaChore` (`fetching.movetopickupable` with empty storage, not already delivering nearby) workers to immediately handle follow-up Dig / Deconstruct / Build orders, while protecting active DAG continuity leases and nodes with outgoing edges (`dagProtected`).
   - **DAG & idle-band safety**: `idle` sits strictly below soft-reservation yield (`-2 < -1 < basic = 0`), active `IdleChore` workers are eligible for full utility scoring, `TargetReservation` skips DAG-blocked work and active foreign DAG leases, and DAG soft-yield applies a `-45 s` effective deterrent so passersby do not steal leased steps.
+  - **Off-duty schedule respect**: checks `Schedulable.IsAllowed(Db.Get().ScheduleBlockTypes.Work)` (Red Alert allowed per vanilla) so off-duty duplicants skip reranking/bonuses, are never recalled or selected for new chain reservations, and any existing `TargetReservation` owned by a newly off-duty duplicant expires immediately.
   - **Local material pickup** (`FetchChore.FindFetchTarget` Prefix, `6`-tile radius): overrides the vanilla pickup when nearby debris achieves a lower round-trip cost (`costToPickup + Manhattan(pickup, dest) × 10`).
 - **Live tuning**: all 20 scoring weights can be inspected and adjusted at runtime via the debug bridge (`GET/POST /routing/params`, `tools/inspect_routing.py`).
 
@@ -490,11 +500,11 @@ Turns organic Duplicant corpses into a high-concentration biological germ fermen
   - **Saturation overflow & fossilization**: corpse storage caps at **`6,000,000`** germs with doubling time **`20 s`** when submerged in Polluted Water (`>= 1 kg`), **`60 s`** in other liquids, and **`180 s`** in gas/thin film. Overflow pours into the corpse's tile (capped at **`500,000,000`** per cell to prevent `int32` overflow). After releasing **`4,500,000,000` (`45亿`)** cumulative germs (`900 kg` SlimeMold equivalent, ~35 cycles for 2 Duplicants), the corpse turns into **`30 kg` Fossil** (`SimHashes.Fossil`).
 - **Germ Filter building (`OniUtils_GermFilter`)** (`GermFilterBuilding.cs`):
   - **3×3 building** (`Refining` → `organic` after Algae Distiller, unlocked by `Distillation`), `120 W`, liquid input `(-1, 0)` / output `(+1, 0)`, automation port `(0, 1)`, `FlipH` rotation, custom animated KAnim + white-on-transparent `place` blueprint outline (`oniutils_germfilter_kanim`).
-  - **Three-buffer synthesis (`1 kg` SlimeMold = `2/3 kg` Water + `1/3 kg` Dry Matter + `5,000,000` biological germs)**: reverse of vanilla Algae Distiller (`600 g → 400 g pwater + 200 g algae`), persisted with `double` + `long` buffers (`20 kg` Water / `10 kg` Dry Matter / `150,000,000` Germs) and immediately crafts & drops `1 kg` SlimeMold whenever ready.
+  - **Three-buffer synthesis (`1 kg` SlimeMold = `2/3 kg` Water + `1/3 kg` Dry Matter + `5,000,000` biological germs)**: reverse of vanilla Algae Distiller (`600 g → 400 g pwater + 200 g algae`), persisted with `double` + `long` buffers (`20 kg` Water / `10 kg` Dry Matter / `150,000,000` Germs). Runs independently of liquid conduit input (`RequireInputs` only requires power) via `ISim200ms` at up to **`1,500 g/s`**, dropping `1 kg` SlimeMold chunks whenever stored mass reaches `1 kg`.
   - **Mass-balance routing (`5%` dry matter / `95%` water split from Polluted Water)**:
-    - When both Water and Dry Matter buffers have room, absorbs Polluted Water directly (up to `1.0 kg/s`).
-    - When Water is full and Dry Matter still has room, extracts `5%` dry matter (even with zero germs) and emits `95%` clean `Water`; once Dry Matter is full, Polluted Water passes straight through (splitting packets across consecutive ticks when capacity runs out).
-    - Clean `Water` tops up only the Water buffer and passes straight through when full; other liquids pass straight through without consuming power.
+    - While Dry Matter has room, a single unified tick tops up Water (up to `1.0 kg/s`), extracts `5%` dry matter (even with zero germs), and immediately emits any excess `95%` clean `Water` to the output pipe (preventing tiny-buffer stalling).
+    - Once Dry Matter is full, Polluted Water passes straight through while still absorbing qualifying germs.
+    - Clean `Water` tops up the Water buffer and emits excess cleanly when full; other liquids pass straight through without consuming power. Liquid-port status and independent crafting status are tracked separately so neither overwrites the other.
   - **Concentration gate (`>= 25,000 germs/kg`)**: only absorbs biological germs into the germ buffer at or above this threshold (blocking natural puddles at `5,000/kg`, toilets at `~8,547/kg`, and Polluted Water Geysers at `20,000/kg`). Unabsorbed/overflow germs stay on the outgoing liquid. Sets `RequireOutputs.ignoreFullPipe = true`.
 
 <table>
@@ -525,6 +535,58 @@ Fixes the vanilla ONI animation deadlock where high-skill duplicants (e.g. high 
 
 - **Root cause**: vanilla `MultitoolController` only listens for `GameHashes.WorkerPlayPostAnim` inside `loop` (not `pre`), leaving `StandardWorker` frozen in `State.PendingCompletion` playing a looping/idle animation until the 10-second safety timeout forces `CompleteWork()`.
 - **Dual safeguard**: adds the missing `pre → pst` transition (and `loop`-entry check) in `MultitoolController.InitializeStates`, plus a `StandardWorker.Work` Prefix that forces `MultitoolController → pst` or clears non-synchronized `Loop`/`Paused` deadlocks after `0.25 s`, logging recoveries to the debug bridge (`/logs`).
+
+### Auto-Dig Entombed Buildings
+
+Automatically places tile dig errands (`Diggable.DiggableType.Tile`) on solid material entombing completed buildings (`AutoDigEntombedPatch.cs`):
+
+- **Matches vanilla `Structure` semantics**: hooks `Structure.OnSpawn` and `Structure.OnSolidChanged` (not `EntombVulnerable`, which covers plants/creatures) and defers placement to `Game.LateUpdate` to avoid load-order duplicate `DigPlacer` races.
+- **Priority matching & sync**: new dig orders inherit the entombed building's priority (highest priority when multiple entombed buildings overlap a cell). Changing an entombed building's priority (`Prioritizable.SetMasterPriority`) syncs existing dig errands on its entombed cells.
+- **Safe boundaries & manual cancel memory**: skips foundations/doors (`Grid.Foundation`), undiggable elements (e.g. Neutronium), cells with `Constructable` blueprints, unrevealed fog-of-war cells, and cells that already have a `Diggable`. Manually canceling an auto-dig order (`CancellableDig.OnCancel`) suppresses re-placing it until the solid tile is cleared.
+
+### Enhanced Disease Overlay (`F9`) & Native Source Filters
+
+Replaces vanilla `SimDebugView` disease coloring (which ignores non-grid objects and hides `<= 100` germs) with a lock-free double-buffered per-cell aggregator (`DiseaseOverlayEnhanced.cs`):
+
+- **All-source coverage** (refreshed every `0.25 s` only while `F9` is open): grid gas/liquid/natural solids, completed buildings/tiles/backwalls, loose/stored/carried `Pickupables`, plants/crops, duplicants/critters, and liquid/gas/solid conduits.
+- **Crisp, clearly visible scaling**: switches the disease texture to `FilterMode.Point` and maps `log10(count)` from `alpha = 0.30` (visible even at `1` germ) up to `0.96` (`>= 1,000,000` germs), respecting fog-of-war and resolving mixed-germ cells by dominant type.
+- **Native multi-select legend filters**: injects `isToggleInclusive` checkboxes into the top-right Disease legend (`气体`, `液体`, `自然方块`, `建筑与砖块`, `物品碎片`, `植物与生物` ON by default; `液体管道`, `气体管道`, `运输轨道` OFF by default). Prevents disabled rail items or critters from leaking back in via the `Pickupables` scan.
+
+<p align="center">
+  <img src="docs/images/disease_overlay_filters.png" alt="Enhanced Disease Overlay with all-source tinting and native legend checkboxes" width="100%" />
+  <br /><sub>Enhanced Disease Overlay (F9): crisp per-cell germ tinting across sources &amp; native multi-select legend filters (pipes/rails OFF by default)</sub>
+</p>
+
+### Enhanced Germ Sensor (Circular LOS Range & Threshold Pickup Block)
+
+Upgrades `LogicDiseaseSensor` (`DiseaseSensorEnhancedPatch.cs`) with three cohesive behaviors:
+
+- **Radius-6 circular Auto-Sweeper-style range**: attaches a `RangeVisualizer` across preview, under-construction, and complete prefabs via `BuildingConfigManager.RegisterBuilding`, rendering a crisp `13×13` Euclidean radius-6 circle with `Grid.TestLineOfSight(..., Grid.IsSolidCell, blocking_tile_visible: true)` so solid tiles themselves are sensed without seeing through walls.
+- **Open-space sensing & dominant-germ icon tint**: scans grid media, `Pickupables` linked lists, building surfaces + `Storage.items`, foundation tiles, plants, and duplicants/critters within visible cells (no vacuum freeze), tinting the sensor's `germs` symbol with the dominant germ detected. Intentionally excludes liquid/gas pipes and shipping rails so dedicated conduit/rail germ sensors keep their role.
+- **Strict threshold pickup blocking**: publishes an immutable `cell -> min(threshold)` snapshot consumed by `TransferArmPickupRestrictManager` (`TransferArmNoMinionPickupPatch.cs`). Any floor debris or bottle (`storage == null`, non-`Creature`) inside range whose `DiseaseCount` strictly exceeds the threshold is forbidden to Duplicants (Auto-Sweepers, Sweepies, and stored items are unaffected); overlapping sensors apply the strictest (minimum) threshold. Adjusting the threshold slider immediately interrupts Duplicants heading to pick up now-blocked items.
+
+<p align="center">
+  <img src="docs/images/germ_sensor_los_range.png" alt="Enhanced Germ Sensor radius-6 circular Auto-Sweeper-style LOS range" width="100%" />
+  <br /><sub>Enhanced Germ Sensor: radius-6 circular line-of-sight sensing boundary (no wall penetration) &amp; threshold configuration</sub>
+</p>
+
+### Enhanced Radiation Lamp (4-Way Mount & Exponential Cone Spill)
+
+Upgrades `RadiationLight` (`RadiationLightEnhancedPatch.cs`):
+
+- **4-way mounting (`PermittedRotations.R360`)**: allows attaching to left, right, ceiling, or floor tiles (compatible with legacy `FlipH` lamps). Scoped `[ThreadStatic]` hooks on `BuildingDef.IsValidPlaceLocation`, `IsValidBuildLocation`, `RequiresFoundation.OnFoundationChanged`, and `BuildingDef.CheckFoundation` check the rotated anchor block without affecting other `OnWall` buildings, and vertical mounts attach an extra `solidChangedLayer` listener so removing the ceiling/floor anchor tile immediately flags missing foundation.
+- **Flicker-free 4-layer concentric emission**: silences the lamp's single built-in emitter and drives 4 persistent native `Constant` Sim emitters per active lamp (`rx = ry = 16`, because native `Sim.dll` zeroes out vertical `270° / -90°` beams when `emitRadiusX != emitRadiusY`):
+  - `90°` (`±45°`): `96 rads`
+  - `120°` (`±60°`): `48 rads`
+  - `150°` (`±75°`): `24 rads`
+  - `180°` (`±90°`): `12 rads`
+  - Totals `180` inside the original `±45°` cone (balanced against vanilla `240`) and steps down outside (`84 → 36 → 12`), driven purely by spawn/toggle/destroy events with zero per-frame polling or flicker.
+- **Build & selection range preview**: attaches a native `RangeVisualizer` rendered by `RangeVisualizerEffect` in radiation-green, displaying the unoccluded theoretical radius-16 semicircle aligned with the lamp's rotated emission direction (ignoring walls/obstructions).
+
+<p align="center">
+  <img src="docs/images/radiation_lamp_4way_range.png" alt="Ceiling-mounted Radiation Lamp with unoccluded radius-16 semicircle coverage preview" width="100%" />
+  <br /><sub>Ceiling-mounted Radiation Lamp showing the unoccluded radius-16 theoretical coverage preview in radiation-green</sub>
+</p>
 
 ---
 
@@ -618,7 +680,7 @@ Oni-Utils/
 ├── HotPatchManager.cs                # In-memory Harmony hot-patch loader with atomic rollback
 ├── FetchDroneBuildSupplyPatch.cs     # Blocks Flydo from construction supply
 ├── FetchDroneMaxPriorityPatch.cs     # Blocks Flydo from priority >= 7 errands (+ mid-task interrupt)
-├── TransferArmNoMinionPickupPatch.cs # Auto-Sweeper checkbox to block floor-debris pickup
+├── TransferArmNoMinionPickupPatch.cs # Auto-Sweeper/device floor-debris block + Germ Sensor threshold hook
 ├── BulkMoveSimilarPatch.cs           # Bulk Move-To button, vanilla bugfix & parallel hauling
 ├── DefaultPriorityPatch.cs           # Default priority 7 (+ preserve > 7 on Enable/Disable)
 ├── MopUnlimitedPatch.cs              # Unlimited MopTool liquid threshold
@@ -636,6 +698,10 @@ Oni-Utils/
 ├── GeoTunerOverpressurePatch.cs      # Scale geyser maxPressure proportionally with GeoTuner output
 ├── BuildToolRectFillPatch.cs         # Shift + Drag rectangular fill build with native drag box & batched FX
 ├── WorkerPendingCompletionFixPatch.cs # Fixes vanilla MultitoolController/StandardWorker 10 s PendingCompletion freeze
+├── AutoDigEntombedPatch.cs           # Auto-places matching-priority tile digs on entombed buildings
+├── DiseaseOverlayEnhanced.cs         # All-source Disease Overlay (F9) with native multi-select legend filters
+├── DiseaseSensorEnhancedPatch.cs     # Radius-6 LOS circular Germ Sensor & strictest-threshold pickup block
+├── RadiationLightEnhancedPatch.cs    # 4-way mountable Radiation Lamp with 4-layer concentric Constant emitters
 ├── tools/
 │   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
 │   ├── generate_germfilter_kanim.py  # Cutouts & BILD/ANIM generator for oniutils_germfilter (body/place/ui)

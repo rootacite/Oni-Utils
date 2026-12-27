@@ -15,6 +15,7 @@ namespace OniUtils
             Strings.Add(TransferArmNoMinionPickup.TitleKey, "拾取限制");
             ExtendedConduitBridgeRegistry.RegisterStrings();
             GermFilterRegistry.RegisterStrings();
+            DiseaseOverlayEnhanced.RegisterFilterStrings();
             Debug.Log("[Oni-Utils] Loaded and Harmony patches applied!");
         }
 
@@ -72,6 +73,10 @@ namespace OniUtils
             SmartPriorityManager.Reset();
             SmartPriorityUI.Reset();
             SmartChoreRouter.Reset();
+            AutoDigEntombedManager.Reset();
+            DiseaseOverlayEnhanced.ClearCache();
+            DiseaseSensorEnhanced.Reset();
+            RadiationLightEnhanced.Reset();
         }
     }
 

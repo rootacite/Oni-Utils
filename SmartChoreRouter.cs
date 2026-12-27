@@ -520,6 +520,27 @@ namespace OniUtils
             return consumer != null;
         }
 
+        private static bool IsDupeAllowedWork(GameObject go)
+        {
+            if (go == null) return false;
+            WorldContainer world = go.GetMyWorld();
+            if (world == null) return false;
+            if (world.AlertManager != null && world.AlertManager.IsRedAlert())
+            {
+                return true;
+            }
+            if (Db.Get() == null || Db.Get().ScheduleBlockTypes == null || ScheduleManager.Instance == null)
+            {
+                return true;
+            }
+            Schedulable schedulable = go.GetComponent<Schedulable>();
+            if (schedulable == null)
+            {
+                return true;
+            }
+            return schedulable.IsAllowed(Db.Get().ScheduleBlockTypes.Work);
+        }
+
         private static bool CanDupeDoGroup(ChoreConsumer consumer, ChoreGroup group)
         {
             if (consumer == null || group == null) return false;
@@ -710,6 +731,11 @@ namespace OniUtils
                 return false;
             }
 
+            if (!IsDupeAllowedWork(ownerGo))
+            {
+                return false;
+            }
+
             StaminaMonitor.Instance stamina = ownerGo.GetSMI<StaminaMonitor.Instance>();
             if (stamina != null && stamina.IsInsideState(stamina.sm.sleepy.sleeping))
             {
@@ -876,6 +902,7 @@ namespace OniUtils
 
                 GameObject candidateGo = FindLiveDupeById(mem.DupeInstanceId);
                 if (!IsLiveDuplicant(candidateGo, out ChoreConsumer candConsumer, out _)) continue;
+                if (!IsDupeAllowedWork(candidateGo)) continue;
 
                 bool ok = CanDupeDoGroup(candConsumer, requiredGroup) || (altGroup != null && CanDupeDoGroup(candConsumer, altGroup));
                 if (!ok) continue;
@@ -936,6 +963,12 @@ namespace OniUtils
             if (stamina != null && stamina.IsInsideState(stamina.sm.sleepy.sleeping))
             {
                 RecordRecallEvent(name, targetCell, distToTarget, "sleep", "skip", "sleeping");
+                return;
+            }
+
+            if (!IsDupeAllowedWork(dupeGo))
+            {
+                RecordRecallEvent(name, targetCell, distToTarget, "schedule", "skip", "offDuty");
                 return;
             }
 
@@ -1065,6 +1098,11 @@ namespace OniUtils
                 cell = Grid.PosToCell(diggable.gameObject);
             }
 
+            if (!IsDupeAllowedWork(dupeGo))
+            {
+                return;
+            }
+
             RecordChainMemory(dupeGo, cell, ChainWorkKind.Dig);
             ReserveNearbyPendingTargets(dupeGo, consumer, mi, cell, "Dig");
         }
@@ -1083,6 +1121,11 @@ namespace OniUtils
 
             GameObject dupeGo = worker.gameObject;
             if (!IsLiveDuplicant(dupeGo, out ChoreConsumer consumer, out MinionIdentity mi))
+            {
+                return;
+            }
+
+            if (!IsDupeAllowedWork(dupeGo))
             {
                 return;
             }
@@ -1164,6 +1207,11 @@ namespace OniUtils
 
             GameObject delivererGo = ActiveDeliverer;
             if (!IsLiveDuplicant(delivererGo, out ChoreConsumer consumer, out MinionIdentity mi))
+            {
+                return;
+            }
+
+            if (!IsDupeAllowedWork(delivererGo))
             {
                 return;
             }
@@ -1271,6 +1319,12 @@ namespace OniUtils
 
             ChoreConsumerState state = consumer.consumerState;
             if (state == null || state.resume == null || state.hasSolidTransferArm)
+            {
+                return;
+            }
+
+            // Never nudge off-duty duplicants toward work chores (except Red Alert, handled inside IsDupeAllowedWork).
+            if (!IsDupeAllowedWork(consumer.gameObject))
             {
                 return;
             }

@@ -1222,6 +1222,38 @@ namespace OniUtils
             return true;
         }
 
+        private static bool IsDuplicantAllowedWork(GameObject go)
+        {
+            if (go == null)
+            {
+                return false;
+            }
+
+            WorldContainer world = go.GetMyWorld();
+            if (world == null)
+            {
+                return false;
+            }
+
+            if (world.AlertManager != null && world.AlertManager.IsRedAlert())
+            {
+                return true;
+            }
+
+            if (Db.Get() == null || Db.Get().ScheduleBlockTypes == null || ScheduleManager.Instance == null)
+            {
+                return true;
+            }
+
+            Schedulable schedulable = go.GetComponent<Schedulable>();
+            if (schedulable == null)
+            {
+                return true;
+            }
+
+            return schedulable.IsAllowed(Db.Get().ScheduleBlockTypes.Work);
+        }
+
         private static void GrantContinuityLeasesForCompletingNode(int completedNodeId, int driverId, string category, float now)
         {
             if (string.IsNullOrEmpty(category))
@@ -1359,6 +1391,7 @@ namespace OniUtils
 
             if (worker != null
                 && worker.GetComponent<MinionIdentity>() != null
+                && IsDuplicantAllowedWork(worker.gameObject)
                 && worker.TryGetComponent<KPrefabID>(out KPrefabID workerPid)
                 && workerPid.InstanceID != KPrefabID.InvalidInstanceID)
             {
@@ -1401,6 +1434,7 @@ namespace OniUtils
             ChoreDriver driver = chore.driver != null ? chore.driver : chore.lastDriver;
             if (driver != null
                 && driver.GetComponent<MinionIdentity>() != null
+                && IsDuplicantAllowedWork(driver.gameObject)
                 && driver.TryGetComponent<KPrefabID>(out KPrefabID driverPid)
                 && driverPid.InstanceID != KPrefabID.InvalidInstanceID)
             {
@@ -1429,7 +1463,10 @@ namespace OniUtils
                 return;
             }
 
-            if (startedChore != null && startedChore.choreType != null && startedChore.choreType.Id == "Idle")
+            if (startedChore != null
+                && startedChore.choreType != null
+                && startedChore.choreType.Id == "Idle"
+                && IsDuplicantAllowedWork(driver.gameObject))
             {
                 return;
             }
@@ -1535,7 +1572,7 @@ namespace OniUtils
                 ChoreDriver driver = dupPid.GetComponent<ChoreDriver>();
                 Chore curChore = driver != null ? driver.GetCurrentChore() : null;
                 bool isFreeOrIdle = curChore == null || (curChore.choreType != null && curChore.choreType.Id == "Idle");
-                if (isFreeOrIdle && dupPid.TryGetComponent<Brain>(out Brain brain))
+                if (isFreeOrIdle && IsDuplicantAllowedWork(dupPid.gameObject) && dupPid.TryGetComponent<Brain>(out Brain brain))
                 {
                     Game.BrainScheduler.PrioritizeBrain(brain);
                     if (woken == null) woken = new HashSet<int>();
