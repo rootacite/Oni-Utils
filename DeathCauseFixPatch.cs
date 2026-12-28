@@ -21,7 +21,11 @@ namespace OniUtils
             Frozen = 2,
             HitByHighEnergyParticle = 3,
             Explosion = 4,
-            Combat = 5
+            Combat = 5,
+            AcidCorrosion = 6,
+            HClCorrosion = 7,
+            NaOHCorrosion = 8,
+            MoltenNaOHCorrosion = 9
         }
 
         [ThreadStatic]
@@ -60,6 +64,18 @@ namespace OniUtils
                     return deaths.Explosion;
                 case CauseKind.Combat:
                     return deaths.Slain;
+                case CauseKind.AcidCorrosion:
+                    SulfurChemistryHazards.EnsureDbEntries();
+                    return SulfurChemistryHazards.AcidCorrosionDeath ?? deaths.Generic;
+                case CauseKind.HClCorrosion:
+                    ChlorAlkaliHazards.EnsureDbEntries();
+                    return ChlorAlkaliHazards.HClDeath ?? deaths.Generic;
+                case CauseKind.NaOHCorrosion:
+                    ChlorAlkaliHazards.EnsureDbEntries();
+                    return ChlorAlkaliHazards.NaOHDeath ?? deaths.Generic;
+                case CauseKind.MoltenNaOHCorrosion:
+                    ChlorAlkaliHazards.EnsureDbEntries();
+                    return ChlorAlkaliHazards.MoltenNaOHDeath ?? deaths.Generic;
                 default:
                     return deaths.Generic;
             }

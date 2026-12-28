@@ -20,6 +20,12 @@ namespace OniUtils
             ZombieSicknessEnhanced.RegisterStrings();
             SpecialTraits.RegisterStrings();
             ResetSkillsStationSpecialTrait.RegisterStrings();
+            SulfurChemistryElements.RegisterStrings();
+            SulfurChemistryHazards.RegisterStrings();
+            BurnerRework.RegisterStrings();
+            ChlorAlkaliElements.RegisterStrings();
+            ChlorAlkaliHazards.RegisterStrings();
+            ChlorAlkaliBuildings.RegisterStrings();
             Debug.Log("[Oni-Utils] Loaded and Harmony patches applied!");
         }
 
@@ -88,6 +94,12 @@ namespace OniUtils
             DiseaseSensorEnhanced.Reset();
             RadiationLightEnhanced.Reset();
             SpecialTraits.Reset();
+            SulfurChemistryElements.Reset();
+            SulfurChemistryReactions.Reset();
+            SulfurChemistryHazards.Reset();
+            ChlorAlkaliElements.Reset();
+            ChlorAlkaliReactions.Reset();
+            ChemistryTickLock.Reset();
         }
     }
 

@@ -55,6 +55,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Reworked Mourning (Corpse LOS & Rest-Time Contagion)](#reworked-mourning-corpse-los--rest-time-contagion)
   - [Accurate Hit-Point Death Causes](#accurate-hit-point-death-causes)
   - [Special Duplicant Traits & Skill Scrubber Reroll](#special-duplicant-traits--skill-scrubber-reroll)
+  - [Burner, Sulfur Chemistry & Chlor-Alkali Loop](#burner-sulfur-chemistry--chlor-alkali-loop)
 - [6. Debug Tools & Live Hot-Patch Bridge](#6-debug-tools--live-hot-patch-bridge)
   - [Debug-Mode Farm Plot Plant Selector](#debug-mode-farm-plot-plant-selector)
   - [Debug-Mode Duplicant Sickness Panel](#debug-mode-duplicant-sickness-panel)
@@ -110,6 +111,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Colony / Morale** | Reworked Mourning: event-driven `< 32`-tile LOS corpse discovery (`Shock → Cringe`), rest-time same-room contagion (`Disappointed`), once per `(Duplicant, corpse)` | `MourningReworkPatch.cs` |
 | **Bugfix** | Accurate Hit-Point Death Causes (`Overheating`, `Frozen`, `HitByHighEnergyParticle`, `Explosion`, `Combat`, `Generic`) | `DeathCauseFixPatch.cs` |
 | **Colony / Traits** | 11 isolated Special Duplicant Traits obtained via Skill Scrubber `改变特殊特性` mode (`2×` power & time, preserves skills) | `SpecialTraitsPatch.cs`, `ResetSkillsStationSpecialTraitPatch.cs` |
+| **Chemistry / Power** | Dual-fuel **Burner (`燃烧器`)**, **Aerosol Scrubber (`气溶器`)**, dual-input **Electrolyzer**, **Emulsifier** NaOH recipe, 17 real custom elements (sulfur & chlor-alkali loops), submerged vent absorption & acid/base hazards | `BurnerReworkPatch.cs`, `SulfurChemistryElements.cs`, `SulfurChemistryReactions.cs`, `SulfurChemistryHazards.cs`, `ChlorAlkaliElements.cs`, `ChlorAlkaliReactions.cs`, `ChlorAlkaliHazards.cs`, `ChlorAlkaliBuildings.cs` |
 | **Debug / Dev** | Debug-mode docked UI on farm plots to plant, mature, or clear compatible crops | `DebugPlotPlantPanel.cs` |
 | **Debug / Dev** | Debug-mode docked UI on living Duplicants to toggle sicknesses, advance progress (`+0.25` cycle), or cure all | `DebugDupeSicknessPanel.cs` |
 | **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP debug bridge & in-memory Harmony hot-patch loader (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
@@ -738,6 +740,71 @@ Adds 11 opt-in special traits (`SpecialTraitsPatch.cs`, `ResetSkillsStationSpeci
   - **`异食癖` (Pica)**: when preparing to eat (`35%` chance, or automatically when starving without regular food), eats reachable `Dirt`, `Sand`, or `Carbon` for **`200 kcal / 10 kg`**.
   - **`视线焦虑` (Stage Fright)**: checks live camera frustum on the active asteroid. Inside the camera view: **`+45%` work speed**, **`+30% / cycle` Stress** (`老板在背后盯着`). Outside the camera view: **`-45%` work speed**, **`-30% / cycle` Stress**, **`+2` Morale** (`无人注视`). Eating and sleeping speed are unaffected.
 
+### Burner, Sulfur Chemistry & Chlor-Alkali Loop
+
+Extends ONI with **17 real custom elements** (with complete phase-change chains), contact reactions, thermal decompositions, submerged gas-vent absorption, corrosive hazards, and four reworked/extended buildings (`BurnerReworkPatch.cs`, `SulfurChemistry*.cs`, `ChlorAlkali*.cs`).
+
+#### Reworked & Extended Buildings
+
+- **Burner (`燃烧器`, formerly Wood Burner / `WoodGasGenerator`)**:
+  - Rated at **`800 W`** with a dedicated **Oxygen** gas input port at offset `(1, 0)`.
+  - Uses a native side-screen selector (`FewOptionSideScreen`, copyable via Copy Settings) to switch between two fuels (dropping the old fuel automatically on switch):
+    - **`木料燃烧`**: `650 g/s` Wood + `320 g/s` O₂ → `470 g/s` CO₂ + `500 g/s` Steam (`≥ 160 °C`).
+    - **`硫燃烧`**: `500 g/s` Sulfur + `499 g/s` O₂ → `999 g/s` Sulfur Dioxide (`≥ 280 °C`).
+    > **TODO:** Wood mode paired with domestic Arbor Trees and an Electrolyzer is slightly water-positive (`+3.1 g/s` net water, consuming Dirt) compared to real cellulose combustion (`~770 g O₂ → ~361 g H₂O`); balance tuning deferred.
+- **Aerosol Scrubber (`气溶器`, formerly Carbon Skimmer / `CO2Scrubber`)**:
+  - Checks only the gas inside the **sample cell `(0, 0)`** and the liquid arriving via its input pipe. Mismatched pairs block operation with the **`气液不匹配`** status item.
+  - Uses separate input and output storages so reactive liquids such as Sulfurous Acid never leak straight into the output pipe.
+  - Supported recipes (all except `CO2 + Water` also occur via direct gas-liquid contact):
+    - `CO2 + Water` → `DirtyWater` (`0.300 : 1.000 → 1.000 kg/s`, scrubber only)
+    - `SO2 + Water` → `SulfurousAcid` (`1.000 : 0.281 → 1.281 kg/s`)
+    - `O2 + SulfurousAcid` → `SulfuricAcid` (`0.195 : 1.000 → 1.195 kg/s`)
+    - `Cl2 + Water` → `ChlorineWater` (`0.180 : 1.000 → 1.180 kg/s`, `18%` game-balanced solubility)
+    - `Cl2 + SulfurousAcid` → `LiquidHydrogenChloride + SO2(g) + O2(g)` (`0.864 : 1.000 → 0.888 + 0.781 + 0.195 kg/s`; liquid HCl flashes/bursts pipes above `-85.1 °C`)
+    - `Cl2 + NaOH(aq)` → `Brine + Water + BleachStone(s)` (`0.224 : 1.000 → 0.615 + 0.374 + 0.112 kg/s`; `BleachStone` capped to `0.5 × Cl₂` consumed so chlorine is conserved)
+    - `HCl(g) + Water` → `HydrochloricAcid` (`0.253 : 1.000 → 1.253 kg/s`, `20.2 wt%`)
+    - `HCl(g) + NaOH(aq)` → `Brine` (`0.230 : 1.000 → 1.230 kg/s`, exact `30.00%` NaCl, exothermic)
+- **Electrolyzer (`电解器`)**:
+  - Retains standard **Water** electrolysis (`O2 + H2`) and adds **`30%` Brine** electrolysis (`1.0 kg/s Brine → 5.2 g/s H2 + 182.0 g/s Cl2` at `(0, 1)`, plus **`812.8 g/s` `25.26 wt%` NaOH Solution** leaked directly at `(0, 0)`).
+  - Explicitly rejects **Salt Water** and other liquids with vanilla wrong-element handling. Keeps `Floodable = true`, so mount it on mesh/airflow tiles when electrolyzing Brine.
+- **Emulsifier (`乳化器` / `ChemicalRefinery`)**:
+  - Adds a recipe to dissolve solid Sodium Hydroxide into water: `74.74 kg Water + 25.26 kg NaOH → 100 kg NaOH Solution (25.26 wt%)` (`40 s`). Solid NaOH does not self-dissolve in water.
+
+#### Custom Elements & Thermophysical Properties
+
+| Element | State | Molar Mass / `maxMass` | SHC | TC | Low Temp | High Temp / Decomposition |
+| --- | :---: | :---: | :---: | :---: | :---: | --- |
+| **二氧化硫 (`SulfurDioxide`)** | Gas | `64.064` (heavier than CO₂) | `0.622` | `0.0096` | `-10.0 °C` → Liquid SO₂ | — |
+| **液态二氧化硫 (`LiquidSulfurDioxide`)** | Liquid | `64.064` / `1460` | `1.36` | `0.20` | `-72.7 °C` → Solid SO₂ | `-10.0 °C` → Gas SO₂ |
+| **固态二氧化硫 (`SolidSulfurDioxide`)** | Solid | `64.064` / `1920` | `0.90` | `0.40` | — | `-72.7 °C` → Liquid SO₂ |
+| **亚硫酸 (`SulfurousAcid`)** | Liquid | `82.079` / `1000` | `1.40` | `0.55` | `-5.0 °C` | `100.0 °C` → Steam + SO₂ |
+| **硫酸 (`SulfuricAcid`)** | Liquid | `98.079` / `1840` | `1.42` | `0.33` | `3.0 °C` | `600.0 °C` → SO₂ + Steam + O₂ (if space allows) |
+| **氯水 (`ChlorineWater`)** | Liquid | `70.906` / `1000` | `4.10` | `0.60` | `-2.0 °C` | `80.0 °C` → Cl₂ + Water |
+| **盐酸 (`HydrochloricAcid`)** | Liquid | `36.461` / `1100` | `3.20` | `0.40` | `-50.0 °C` | `110.0 °C` → HCl(g) + Steam |
+| **氯化氢 (`HydrogenChloride`)** | Gas | `36.461` | `0.799` | `0.0198` | `-85.1 °C` → Liquid HCl | — |
+| **液态氯化氢 (`LiquidHydrogenChloride`)** | Liquid | `36.461` / `1190` | `1.65` | `0.21` | `-114.2 °C` → Solid HCl | `-85.1 °C` → Gas HCl |
+| **固态氯化氢 (`SolidHydrogenChloride`)** | Solid | `36.461` / `1470` | `1.05` | `0.45` | — | `-114.2 °C` → Liquid HCl |
+| **氢氧化钠溶液 (`SodiumHydroxideSolution`)** | Liquid | `39.997` / `1280` | `3.60` | `0.64` | `-18.0 °C` | `112.0 °C` → Steam + solid NaOH debris |
+| **氢氧化钠 (`SodiumHydroxide`)** | Solid | `39.997` / `2130` | `1.49` | `0.90` | — | `318.0 °C` → Molten NaOH |
+| **熔融氢氧化钠 (`MoltenSodiumHydroxide`)** | Liquid | `39.997` / `1780` | `2.14` | `0.60` | `318.0 °C` → Solid NaOH | `1388.0 °C` → NaOH Gas |
+| **气态氢氧化钠 (`SodiumHydroxideGas`)** | Gas | `39.997` | `1.24` | `0.04` | `1388.0 °C` → Molten NaOH | — |
+| **硫酸钠 (`SodiumSulfate`)** | Solid | `142.04` / `2664` | `0.90` | `0.55` | — | `884.0 °C` → Molten Na₂SO₄ |
+| **熔融硫酸钠 (`MoltenSodiumSulfate`)** | Liquid | `142.04` / `2060` | `1.39` | `0.50` | `884.0 °C` → Solid Na₂SO₄ | — |
+| **亚硫酸钠 (`SodiumSulfite`)** | Solid | `126.04` / `2633` | `0.86` | `0.45` | — | — |
+
+#### World Reactions, Submerged Vents & Hazards
+
+- **Contact reaction cadence (`1` game second)**:
+  - When a reacting liquid is in excess (e.g., `SO2 + H2O`, `H2SO3 + O2`, `Cl2 + H2O`, `HCl + H2O`, `HCl + NaOH(aq)`, `Cl2 + NaOH(aq)`, `Cl2 + H2SO3`), the **original liquid cell turns into the product** and leftover reactant liquid merges into **other adjacent cells of the same liquid first**, moving to the original gas cell only if neighbors are full.
+  - **Chlorine Water sterilization**: clears **100%** of germs inside its own cell and kills **50%** in the 4 orthogonal adjacent cells every game second.
+  - **Exothermic acid-base neutralization**: `NaOH(aq)` reacts on contact with `HCl(aq)` (`→ Brine + Water`), `H2SO4` (`→ Water + Na2SO4 debris`), and `H2SO3` (`→ Water + Na2SO3 debris`), releasing heat (capped at `370 K`).
+  - **Sodium Sulfite oxidation**: unstored `Na2SO3` debris absorbs adjacent `Oxygen` and oxidizes into inert `Na2SO4` debris (`2 Na2SO3 + O2 → 2 Na2SO4`).
+- **Submerged Gas Vent / High-Pressure Gas Vent absorption**:
+  - Venting `SO2` into `Water` (mixed temp `< 100 °C`) or `O2` into `SulfurousAcid` absorbs directly into the liquid cell instead of overpressuring. Excess liquid is merged out into the connected pool (bounded 64-cell BFS); if the pool is sealed with no room for remaining liquid, or liquid runs out before the gas packet finishes, normal overpressure applies.
+- **Duplicant hazards**:
+  - **`SO2`** and **`HCl` gas** cause eye/skin irritation at the same rate as Chlorine Gas (`1f`).
+  - **`SulfuricAcid`**, **`HydrochloricAcid`**, **`SodiumHydroxideSolution`**, and **`MoltenSodiumHydroxide`** deal **`15 HP/s`** immersion damage to unprotected Duplicants (blocked by airtight suits and transit tubes), each with its own status item and death cause (`被硫酸腐蚀`, `被盐酸腐蚀`, `被氢氧化钠溶液腐蚀`, `被熔融氢氧化钠烧蚀`).
+
 ---
 
 ## 6. Debug Tools & Live Hot-Patch Bridge
@@ -869,9 +936,18 @@ Oni-Utils/
 ├── FlexScheduleManager.cs            # Per-world Flex Schedule solver, ChoreConsumerState & RecreationTimeMonitor hooks
 ├── FlexScheduleUI.cs                 # ScheduleScreen toggles, edit lock & compact native ScheduleScreenEntry cards
 ├── MourningReworkPatch.cs            # Corpse LOS Mourning discovery, rest-time room contagion & per-corpse dedup
-├── DeathCauseFixPatch.cs             # Accurate Hit-Point death cause tracking & resolution
+├── DeathCauseFixPatch.cs             # Accurate Hit-Point death cause tracking & resolution (incl. acid/base corrosion)
 ├── SpecialTraitsPatch.cs             # 11 isolated special Duplicant traits, PicaEatChore & effects
 ├── ResetSkillsStationSpecialTraitPatch.cs # Skill Scrubber "改变特殊特性" toggle (2x power/time reroll)
+├── ChemistryTickLock.cs              # Shared per-frame cell lock & gas/liquid reservation ledger
+├── SulfurChemistryElements.cs        # Gas/liquid/solid SO2, Sulfurous Acid & Sulfuric Acid element registration
+├── SulfurChemistryReactions.cs       # 1 s contact reactions, thermal decompositions & excess-liquid merge logic
+├── SulfurChemistryHazards.cs         # SO2 irritation, Sulfuric Acid damage & submerged vent absorption
+├── BurnerReworkPatch.cs              # Dual-fuel 800 W Burner (wood / sulfur) with O2 gas input & recipe selector
+├── ChlorAlkaliElements.cs            # Chlorine Water, HCl (aq/g/l/s), NaOH (aq/s/l/g), Na2SO4 & Na2SO3 elements
+├── ChlorAlkaliReactions.cs           # Sterilization, gas-liquid reactions, neutralization, boiling & Na2SO3 oxidation
+├── ChlorAlkaliHazards.cs             # HCl irritation & corrosive liquid immersion damage / death causes
+├── ChlorAlkaliBuildings.cs           # Aerosol Scrubber (8 recipes), dual-input Electrolyzer & Emulsifier NaOH recipe
 ├── tools/
 │   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
 │   ├── generate_germfilter_kanim.py  # Cutouts & BILD/ANIM generator for oniutils_germfilter (body/place/ui)
