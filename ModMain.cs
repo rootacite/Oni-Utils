@@ -46,6 +46,7 @@ namespace OniUtils
                 DebugPlotPlantPanel.SetFontHint(loc.font);
                 DebugDupeSicknessPanel.SetFontHint(loc.font);
                 SmartPriorityUI.SetFontHint(loc.font);
+                FlexScheduleUI.SetFontHint(loc.font);
             }
         }
     }
@@ -75,6 +76,8 @@ namespace OniUtils
             DebugDupeSicknessPanel.Destroy();
             SmartPriorityManager.Reset();
             SmartPriorityUI.Reset();
+            FlexScheduleManager.Reset();
+            FlexScheduleUI.Reset();
             SmartChoreRouter.Reset();
             AutoDigEntombedManager.Reset();
             DiseaseOverlayEnhanced.ClearCache();

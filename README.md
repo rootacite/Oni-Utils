@@ -49,6 +49,9 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Enhanced Slimelung (10-Cycle Progressive Respiratory Failure)](#enhanced-slimelung-10-cycle-progressive-respiratory-failure)
   - [Enhanced Food Poisoning (Interrupting Vomiting, +20% Calories & Grisly Meals)](#enhanced-food-poisoning-interrupting-vomiting-20-calories--grisly-meals)
   - [Reworked Zombie Spores (Progressive Debuff & Hostile Zombification)](#reworked-zombie-spores-progressive-debuff--hostile-zombification)
+  - [Starvation Attribute Penalty (`饥饿虚弱`)](#starvation-attribute-penalty-饥饿虚弱)
+  - [Double Bedroom (`双人卧室`)](#double-bedroom-双人卧室)
+  - [Flex Schedule (`弹性工作制`)](#flex-schedule-弹性工作制)
 - [6. Debug Tools & Live Hot-Patch Bridge](#6-debug-tools--live-hot-patch-bridge)
   - [Debug-Mode Farm Plot Plant Selector](#debug-mode-farm-plot-plant-selector)
   - [Debug-Mode Duplicant Sickness Panel](#debug-mode-duplicant-sickness-panel)
@@ -98,6 +101,9 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Disease** | Enhanced Slimelung (`10`-cycle self-cure): progressive `-16 / cycle` `BreathMax` (hits `0` at `6.25` cycles without Swimming; suffocates even inside oxygen/Atmo Suits) and `+200 g / cycle` minimum breathable O₂ pressure, with proportional breath/suffocation thresholds and CPR guard | `SlimeSicknessEnhancedPatch.cs` |
 | **Disease** | Enhanced Food Poisoning (non-lethal `1.7` cycles): Poisson random `VomitChore` (avg `3` times/sickness; `300,000` Food Poisoning germs/vomit; interrupts work/sleep/eating, defers during Transit Tubes & uninterruptible states and fires on exit), `+100%` toilet germ output, `+20%` calorie burn (`-200 kcal/cycle`), and all meals downgraded to `Grisly Meal` (`-1` Morale) | `FoodSicknessEnhancedPatch.cs` |
 | **Disease** | Reworked Zombie Spores: cycles `1–3` apply progressive `0% → -100%` percentage debuffs across all 11 attributes (vanilla `SerumVial` cure preserved); cycle `4` transforms Duplicants into irreversible hostile `OniUtils_ZombieDuplicant` creatures (`50%` living stats, `< 32`-tile LOS targeting of uninfected colonists, punch attack + hit FX, instant kill-to-zombie conversion, continuous spore spraying) + compact sickness tooltips | `ZombieSicknessEnhancedPatch.cs` |
+| **Survival** | Starvation Attribute Penalty (`饥饿虚弱`): below `1000 kcal`, scales positive skill attributes by `Clamp(calories / 1000, 0.25, 1.0)` with safe negative-stat & multiplier-stacking guards (skips Bionics) | `StarvationPenaltyPatch.cs` |
+| **Rooms** | Double Bedroom (`双人卧室`): exactly 2 Comfy Beds + `PrivateBedroom` constraints; `+2` base Morale, `+2` extra companion Morale (`1.5` cycles, non-stacking, locked partner ref) after `1` schedule block (`25 s`) of compatible (`M↔F` / `NB↔NB`) co-sleeping, with inverted stamina recovery (`BedroomStamina` solo / `LuxuryBarracksStamina` when qualifying) | `DoubleBedroomPatch.cs` |
+| **Schedule** | Flex Schedule (`弹性工作制`): per-asteroid hourly scheduling for standard Duplicants (skips Bionics, preserves vanilla schedules untouched) with sleep/downtime debounce, rate-aware bladder threshold (`80%` normal / `60%` accelerated), stress threshold (`>= 60%`), staggered daily showers, role staggering (priority-weighted), Double Bedroom roommate sync (`优先保士气` / `优先保排班`), `ChoreConsumerState.scheduleBlock` & `RecreationTimeMonitor` hooks, and compact native `ScheduleScreenEntry` UI | `FlexScheduleManager.cs`, `FlexScheduleUI.cs` |
 | **Debug / Dev** | In native debug mode (`DebugHandler.enabled`), selecting a Planter Box, Farm Tile, or Hydroponic Farm opens a docked UI to instantly plant/replace any compatible crop (ignoring seed inventory & discovery), set mature, or clear without dropping stored fertilizer/liquid | `DebugPlotPlantPanel.cs` |
 | **Debug / Dev** | In native debug mode (`DebugHandler.enabled`), selecting a living Duplicant opens a docked UI to toggle-infect/cure any registered sickness (auto-clearing antibodies), advance active sickness progress by `+0.25` cycle, or cure all at once | `DebugDupeSicknessPanel.cs` |
 | **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP/1.1 debug bridge & dynamic in-memory Harmony hot-patch loader with atomic rollback (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
@@ -645,6 +651,47 @@ Transforms `ZombieSickness` into a two-stage existential colony threat while kee
   <br /><sub>Left: cycle-4 zombification into a hostile infected Duplicant &nbsp;|&nbsp; Right: continuous Zombie Spore emission seen in the Disease Overlay</sub>
 </p>
 
+### Starvation Attribute Penalty (`饥饿虚弱`)
+
+Applies a dynamic skill penalty to standard Duplicants running critically low on calories (`StarvationPenaltyPatch.cs`; skips Bionics since `MAX_CALORIES == 0`):
+
+- **Threshold & scaling**: below **`1,000 kcal`** (ONI internal `1,000,000`), applies a dynamic `is_multiplier` modifier of `Clamp(calories / 1000, 0.25, 1.0) - 1.0` (`0%` down to **`-75%`**) across all 12 skill attributes (`Athletics`, `Strength`, `Digging`, `Construction`, `Art`, `Caring`, `Learning`, `Machinery`, `Cooking`, `Botanist`, `Ranching`, `SpaceNavigation`).
+- **Safe math guards**: inspects `AttributeInstance.Modifiers` (`ArrayRef<AttributeModifier>`) directly to skip zero/negative attributes (preventing ONI's `Mathf.Abs(num) * mult` formula from making negative stats worse) and caps combined negative multipliers so stacking with late-stage Zombie Spores never flips totals negative.
+- **Status effect**: displays `饥饿虚弱` (`OniUtils_StarvationPenalty`) with live remaining kcal and penalty percentage, clearing immediately once back at `>= 1,000 kcal`.
+
+### Double Bedroom (`双人卧室`)
+
+Adds a new Sleep-category room type rewarding shared housing with coordinated schedules (`DoubleBedroomPatch.cs`):
+
+- **Room requirements** (`OniUtils_DoubleBedroom`): custom primary constraint **`两张舒适的床`** (exactly `2` `LuxuryBedType` buildings) plus all 7 vanilla `PrivateBedroom` constraints (no cots, `24–64` tiles, ceiling height `>= 4`, `>= 2` decor buildings, no industrial machinery, full backwall). Registered in the `upgrade_paths` of `Bedroom` and `Barracks`.
+- **Base Morale**: grants **`RoomDoubleBedroom`** (`+2` Morale, sharing `RoomBedroom`'s `stompGroup`, `stompPriority`, and duration so sleep-room bonuses never stack).
+- **Companion Morale (`相伴入眠`)**: sleeping concurrently for at least **`1` schedule block (`25 s`)** with a compatible roommate (`MALE ↔ FEMALE` or `NB ↔ NB`) grants **`+2` extra Morale** for **`1.5` cycles (`900 s`)** upon waking. Non-stacking and locked via serialized `Ref<MinionIdentity>` (`buffPartner`): while active, the buff cannot be provided to or refreshed by a third party, though the same partner can refresh it mutually.
+- **Inverted stamina recovery**: dynamically swaps between `BedroomStamina` and `LuxuryBarracksStamina` per sleeping session rather than writing a static entry in `Bed.roomSleepingEffects`:
+  - **Qualifying for companion Morale** (with a compatible, unlocked partner or already qualified this sleep session) → **`LuxuryBarracksStamina`** (slower);
+  - **Solo / incompatible / partner-locked** → **`BedroomStamina`** (faster).
+  - Supports mid-sleep save reload recovery via a single-check `Sleepable.OnWorkTick` fallback.
+
+### Flex Schedule (`弹性工作制`)
+
+Per-asteroid hourly dynamic scheduling that leaves vanilla `Schedule` assets completely untouched (`FlexScheduleManager.cs`, `FlexScheduleUI.cs`):
+
+- **Architecture & full vanilla integration**:
+  - Toggleable and persisted independently per asteroid (`FlexScheduleSaveComponent`), managing only living standard Duplicants (skips Bionics and preserves `isDefaultForBionics` schedules).
+  - Persists each Duplicant's state, debounce locks, and 24-hour cycle-aligned history (`hourGroupIds`, `hourCycles`, `hourReasons`) on `FlexDupeScheduleComponent`.
+  - Patches `ScheduleManager.IsAllowed`, `ScheduleManager.Sim33ms`, `Schedule.Tick` (silences chimes/notifications for managed Duplicants while preserving vanilla `progressTimetableIdx` rotation), `RecreationTimeMonitor.Instance.OnScheduleBlocksTick` (preserves `+1..+5` downtime Morale), and **`ChoreConsumerState.Refresh` / constructor** (so `ChorePreconditions.IsScheduledTime` sees the flex virtual `ScheduleBlock` instead of the untouched vanilla schedule).
+  - Turning Flex Schedule off instantly snaps Duplicants back to the player's untouched vanilla schedule.
+- **Hourly decision pipeline**:
+  - **Debounce locks**: once in `Sleep`, stays asleep until stamina **`>= 95%`** (emergency break only at `< 500 kcal` or bladder `>= 98%`); consecutive `Recreation` exits early once fed (`>= 2,200 kcal`), relieved (`bladder < 40%`), and unstressed (`stress < 60%`).
+  - **Emergency red lines** (bypass role staggering): stamina `< 20%` → `Sleep`; calories `< 1,300 kcal` → `Recreation` (`300 kcal` buffer above starvation penalty); **bladder `>= 80%` normal / `>= 60%` when `bladder.GetDelta()` exceeds `1.05×` vanilla rate** (Food Poisoning, Small Bladder, etc.) → `Recreation`; **stress `>= 60%`** → `Recreation` (no preventive stress rest below `60%`).
+  - **Daily shower guarantee**: tracks functional `Shower` buildings per asteroid via `Shower.OnSpawn` and guarantees `1` staggered `Hygene` block per Duplicant per cycle (capped at concurrent functional shower count).
+  - **Double Bedroom roommate sync**: scans `Components.NormalBeds` on the asteroid, resolves real owners via `MinionAssignablesProxy.GetTargetGameObject()`, pairs compatible unlocked roommates per Double Bedroom, and honors the per-world toggle:
+    - **`优先保士气`**: pulls a roommate (`< 75%` stamina) into `Sleep` when the partner is sleeping and either needs a buff refresh;
+    - **`优先保排班`**: only syncs when `< 40%` stamina and doing so won't vacate the roommate's primary role.
+  - **Priority-weighted role staggering**: classifies each Duplicant's primary role using `ChoreConsumer.GetPersonalPriority * 100 + attribute + interest(2)` (aligning with the Priorities panel) and keeps at least `1` member working during preventive breaks for roles with `>= 2` Duplicants.
+- **Compact native Schedule UI**:
+  - Injects `弹性工作制：开/关` and `双人：优先保士气/优先保排班` buttons in the top-right header of `ScheduleScreen`.
+  - When enabled on the active asteroid, blocks manual edits and displays one compact read-only native **`ScheduleScreenEntry`** card per managed Duplicant inside the native scroll container: embedded transparent `CrewPortrait` + name/role in the dark header, live stats (`体% 食千卡 压% 膀%`), paired roommate, current decision reason, and all 24 native `ScheduleBlockButton`s with the live `TimeOfDayPositioner` needle (today full brightness with reason tooltip, yesterday dimmed, unrecorded neutral).
+
 ---
 
 ## 6. Debug Tools & Live Hot-Patch Bridge
@@ -771,6 +818,10 @@ Oni-Utils/
 ├── SlimeSicknessEnhancedPatch.cs     # 10-cycle Slimelung with progressive BreathMax/O2-pressure penalties & safeguards
 ├── FoodSicknessEnhancedPatch.cs      # Enhanced Food Poisoning: 3× interrupting VomitChore (300k germs), +100% toilet germs, +20% kcal & Grisly Meal
 ├── ZombieSicknessEnhancedPatch.cs    # Reworked Zombie Spores: 3-cycle 0%→-100% debuff, hostile zombification, punch FX, kill-to-zombie & compact tooltips
+├── StarvationPenaltyPatch.cs         # Starvation Attribute Penalty (< 1000 kcal, 25% floor, negative/stack guards)
+├── DoubleBedroomPatch.cs             # Double Bedroom room type, compatible co-sleep Morale & inverted stamina recovery
+├── FlexScheduleManager.cs            # Per-world Flex Schedule solver, ChoreConsumerState & RecreationTimeMonitor hooks
+├── FlexScheduleUI.cs                 # ScheduleScreen toggles, edit lock & compact native ScheduleScreenEntry cards
 ├── tools/
 │   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
 │   ├── generate_germfilter_kanim.py  # Cutouts & BILD/ANIM generator for oniutils_germfilter (body/place/ui)
