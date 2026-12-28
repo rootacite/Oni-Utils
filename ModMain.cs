@@ -10,6 +10,7 @@ namespace OniUtils
     {
         public override void OnLoad(Harmony harmony)
         {
+            SpecialTraits.SetHarmony(harmony);
             base.OnLoad(harmony);
             ModConfig.Load();
             Strings.Add(TransferArmNoMinionPickup.TitleKey, "拾取限制");
@@ -17,6 +18,8 @@ namespace OniUtils
             GermFilterRegistry.RegisterStrings();
             DiseaseOverlayEnhanced.RegisterFilterStrings();
             ZombieSicknessEnhanced.RegisterStrings();
+            SpecialTraits.RegisterStrings();
+            ResetSkillsStationSpecialTrait.RegisterStrings();
             Debug.Log("[Oni-Utils] Loaded and Harmony patches applied!");
         }
 
@@ -84,6 +87,7 @@ namespace OniUtils
             DiseaseOverlayEnhanced.ClearCache();
             DiseaseSensorEnhanced.Reset();
             RadiationLightEnhanced.Reset();
+            SpecialTraits.Reset();
         }
     }
 

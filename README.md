@@ -54,6 +54,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Flex Schedule (`弹性工作制`)](#flex-schedule-弹性工作制)
   - [Reworked Mourning (Corpse LOS & Rest-Time Contagion)](#reworked-mourning-corpse-los--rest-time-contagion)
   - [Accurate Hit-Point Death Causes](#accurate-hit-point-death-causes)
+  - [Special Duplicant Traits & Skill Scrubber Reroll](#special-duplicant-traits--skill-scrubber-reroll)
 - [6. Debug Tools & Live Hot-Patch Bridge](#6-debug-tools--live-hot-patch-bridge)
   - [Debug-Mode Farm Plot Plant Selector](#debug-mode-farm-plot-plant-selector)
   - [Debug-Mode Duplicant Sickness Panel](#debug-mode-duplicant-sickness-panel)
@@ -108,6 +109,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Schedule** | Flex Schedule (`弹性工作制`): per-asteroid hourly scheduling with debounce locks, rate-aware bladder & stress thresholds, daily showers, role staggering & Double Bedroom sync | `FlexScheduleManager.cs`, `FlexScheduleUI.cs` |
 | **Colony / Morale** | Reworked Mourning: event-driven `< 32`-tile LOS corpse discovery (`Shock → Cringe`), rest-time same-room contagion (`Disappointed`), once per `(Duplicant, corpse)` | `MourningReworkPatch.cs` |
 | **Bugfix** | Accurate Hit-Point Death Causes (`Overheating`, `Frozen`, `HitByHighEnergyParticle`, `Explosion`, `Combat`, `Generic`) | `DeathCauseFixPatch.cs` |
+| **Colony / Traits** | 11 isolated Special Duplicant Traits obtained via Skill Scrubber `改变特殊特性` mode (`2×` power & time, preserves skills) | `SpecialTraitsPatch.cs`, `ResetSkillsStationSpecialTraitPatch.cs` |
 | **Debug / Dev** | Debug-mode docked UI on farm plots to plant, mature, or clear compatible crops | `DebugPlotPlantPanel.cs` |
 | **Debug / Dev** | Debug-mode docked UI on living Duplicants to toggle sicknesses, advance progress (`+0.25` cycle), or cure all | `DebugDupeSicknessPanel.cs` |
 | **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP debug bridge & in-memory Harmony hot-patch loader (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
@@ -716,6 +718,26 @@ Tracks actual HP damage sources so death reports match what killed the Duplicant
   - Other / unknown HP depletion → **`Generic`**
 - **Notes**: the last recorded damage cause persists across incapacitation save/load and clears on recovery (`Health.OnRecover`). Applies to both direct kills (`canBeIncapacitated = false`) and bleed-out deaths from incapacitation.
 
+### Special Duplicant Traits & Skill Scrubber Reroll
+
+Adds 11 opt-in special traits (`SpecialTraitsPatch.cs`, `ResetSkillsStationSpecialTraitPatch.cs`) granted solely through the **Skill Scrubber (`技能涤除器`)**:
+
+- **Acquisition & isolation**:
+  - Special traits are never added to starting or Printing Pod trait pools, do not consume vanilla trait slots, and are limited to **1 per Duplicant** (persisted natively and shown under the Duplicant's **Traits** panel).
+  - The Skill Scrubber gains a native checkbox side-screen toggle: **`改变特殊特性`**. When enabled (copyable via Copy Settings), active power and work time double (**`960 W` / `360 s`**); upon completion, skill points and hats are kept intact and the Duplicant receives a random special trait (always replacing an existing one with a different trait). Applies to standard Duplicants only.
+- **Trait catalog**:
+  - **`光合作用` (Photosynthesis)**: requires light to breathe (even in an atmosuit); inhales `CarbonDioxide` instead of oxygen and exhales an equal mass of `Oxygen`. Automatically pathfinds to reachable lit `CO2` cells when recovering breath.
+  - **`切尔诺贝利之光` (Chernobyl Glow)**: `1.5×` calorie burn (does not stack with Bottomless Stomach), emits constant radiation matching a Wheezewort (`480 rads`, radius `6`), and converts liquid waste (flush toilets and floor accidents) into liquid `NuclearWaste`.
+  - **`天生丽质` (Natural Beauty)**: adds **`+70`** decor to all cells inside the current enclosed room (or within a radius-`5` LOS circle outdoors). Sharing a Double Bedroom with this Duplicant grants the roommate an extra **`赏心悦目`** (**`+3` Morale**, `1.5` cycles).
+  - **`素食主义者` (Vegetarian)**: refuses meat, fish, shellfish, lice, and tallow-fried dishes (eggs remain allowed); vegetarian meals grant **`+3` Morale** (`清淡满足`).
+  - **`肉食主义者` (Carnivore)**: downgrades vegetarian meal quality by **`1` tier**; meat, fish, shellfish, lice (counts as meat), and tallow-fried dishes grant **`+3` Morale** (`大口吃肉`).
+  - **`嗜辣如命者` (Spice Lover)**: eating dishes made with Pincha Peppernut (`Salsa`, `SpiceBread`, `SpicyTofu`) grants **`+2` Morale** and **`+2` to all core attributes** for `1` cycle (`火辣上头`).
+  - **`浪费粮食者` (Food Waster)**: fetches `2×` the needed calories and drops half of the portion on the floor when sitting down to eat.
+  - **`强迫症患者` (OCD)**: gains **`+20% / cycle`** Stress while unstored floor items lie within a radius-`4` LOS area; otherwise gains a steady **`+3` Morale** (`井井有条`).
+  - **`带薪拉屎` (Paid Poop)**: toilet use takes **`3×`** as long, relieves **`-60% / cycle`** Stress while seated, and grants **`带薪摸鱼`** (**`+2` Morale**, `1` cycle) upon finishing.
+  - **`异食癖` (Pica)**: when preparing to eat (`35%` chance, or automatically when starving without regular food), eats reachable `Dirt`, `Sand`, or `Carbon` for **`200 kcal / 10 kg`**.
+  - **`视线焦虑` (Stage Fright)**: checks live camera frustum on the active asteroid. Inside the camera view: **`+45%` work speed**, **`+30% / cycle` Stress** (`老板在背后盯着`). Outside the camera view: **`-45%` work speed**, **`-30% / cycle` Stress**, **`+2` Morale** (`无人注视`). Eating and sleeping speed are unaffected.
+
 ---
 
 ## 6. Debug Tools & Live Hot-Patch Bridge
@@ -848,6 +870,8 @@ Oni-Utils/
 ├── FlexScheduleUI.cs                 # ScheduleScreen toggles, edit lock & compact native ScheduleScreenEntry cards
 ├── MourningReworkPatch.cs            # Corpse LOS Mourning discovery, rest-time room contagion & per-corpse dedup
 ├── DeathCauseFixPatch.cs             # Accurate Hit-Point death cause tracking & resolution
+├── SpecialTraitsPatch.cs             # 11 isolated special Duplicant traits, PicaEatChore & effects
+├── ResetSkillsStationSpecialTraitPatch.cs # Skill Scrubber "改变特殊特性" toggle (2x power/time reroll)
 ├── tools/
 │   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
 │   ├── generate_germfilter_kanim.py  # Cutouts & BILD/ANIM generator for oniutils_germfilter (body/place/ui)

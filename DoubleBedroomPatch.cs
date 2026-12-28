@@ -463,6 +463,11 @@ namespace OniUtils
             {
                 effects.Add(DoubleBedroom.CompanionEffectId, should_save: true);
                 buffPartner = new Ref<MinionIdentity>(partner);
+
+                if (SpecialTraits.HasSpecialTrait(partner.gameObject, SpecialTraits.NaturalBeautyId))
+                {
+                    effects.Add(SpecialTraits.EffectNaturalBeautyRoommateId, should_save: true);
+                }
             }
 
             if (DoubleBedroom.IsDoubleBedroom(room))
