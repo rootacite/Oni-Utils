@@ -526,24 +526,8 @@ namespace OniUtils
                 }
             }
 
-            bool suppressMourning = MinionHostileMarker.ShouldSuppressMourning(dupeGo);
-            if (!suppressMourning && Components.LiveMinionIdentities != null)
-            {
-                List<MinionIdentity> liveMinions = Components.LiveMinionIdentities.Items;
-                for (int i = 0; i < liveMinions.Count; i++)
-                {
-                    MinionIdentity other = liveMinions[i];
-                    if (other == null || other.gameObject == dupeGo)
-                    {
-                        continue;
-                    }
-
-                    if (other.TryGetComponent(out Effects effects) && effects != null)
-                    {
-                        effects.Add("Mourning", should_save: true);
-                    }
-                }
-            }
+            // Mourning is now driven solely by corpse sight + rest-time room contagion (MourningReworkPatch.cs).
+            // Full zombification destroys the original duplicant without leaving a corpse, so do not broadcast Mourning.
 
             string deathLocalized = GlobalAssets.GetSound("Death_Notification_localized");
             if (!string.IsNullOrEmpty(deathLocalized))

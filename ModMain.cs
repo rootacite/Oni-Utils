@@ -78,6 +78,7 @@ namespace OniUtils
             SmartPriorityUI.Reset();
             FlexScheduleManager.Reset();
             FlexScheduleUI.Reset();
+            MourningRework.Reset();
             SmartChoreRouter.Reset();
             AutoDigEntombedManager.Reset();
             DiseaseOverlayEnhanced.ClearCache();

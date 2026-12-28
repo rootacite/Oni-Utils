@@ -52,6 +52,8 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Starvation Attribute Penalty (`饥饿虚弱`)](#starvation-attribute-penalty-饥饿虚弱)
   - [Double Bedroom (`双人卧室`)](#double-bedroom-双人卧室)
   - [Flex Schedule (`弹性工作制`)](#flex-schedule-弹性工作制)
+  - [Reworked Mourning (Corpse LOS & Rest-Time Contagion)](#reworked-mourning-corpse-los--rest-time-contagion)
+  - [Accurate Hit-Point Death Causes](#accurate-hit-point-death-causes)
 - [6. Debug Tools & Live Hot-Patch Bridge](#6-debug-tools--live-hot-patch-bridge)
   - [Debug-Mode Farm Plot Plant Selector](#debug-mode-farm-plot-plant-selector)
   - [Debug-Mode Duplicant Sickness Panel](#debug-mode-duplicant-sickness-panel)
@@ -66,47 +68,49 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 
 | Category | Feature | Source File(s) |
 | --- | --- | --- |
-| **Conduits** | Extended 2/3/4/5-span liquid & gas bridges with spliced KAnims | `ExtendedConduitBridges.cs`, `tools/generate_bridge_kanims.py`, `anim/` |
-| **Conduits** | Pathway isolation, pass-through BFS, dimming & flow chevrons | `ConduitPathwayOverlayPatch.cs` |
-| **Conduits** | Sticky single-pathway lock + pathway-scoped `X` deconstruction & Empty Pipe | `ConduitPathwayOverlayPatch.cs` |
+| **Conduits** | Extended 2/3/4/5-span liquid & gas bridges | `ExtendedConduitBridges.cs`, `tools/generate_bridge_kanims.py`, `anim/` |
+| **Conduits** | Single-pathway highlighting, dimming & directional flow arrows | `ConduitPathwayOverlayPatch.cs` |
+| **Conduits** | Pinned single-pathway mode with pathway-scoped `X` deconstruction & Empty Pipe | `ConduitPathwayOverlayPatch.cs` |
 | **Power (`F2`)** | Spatial power density heatmap inside Power Overlay | `PowerDensityOverlayMode.cs` |
 | **Power (`F2`)** | Draggable, collapsible circuit stats panel with recursive transformer penetration & map tracking | `CircuitPowerAnalyzer.cs`, `CircuitPowerChartPanel.cs`, `CircuitPowerOverlayView.cs` |
-| **Power (`F2`)** | Breathing dash-dot highlight of every part directly wired to the selected wire (color-coded by wire type) + custom ONI-styled rebuild panel with in-place construction, material change & wire-type conversion | `WireNetworkHighlight.cs`, `WireRebuildPanel.cs`, `WireInPlaceUpgradeManager.cs` |
-| **Power** | Converts Engie's Tune-Up (`PowerTinker`) from wall-clock cycles to an energy budget (duration × buffed wattage; idle generators never decay) | `PowerTinkerByEnergyPatch.cs` |
-| **Power** | Replaces Steam Turbine temperature limits (`125°C` / `200°C`) with ideal-gas partial pressure thresholds (`1000 kPa` / `3200 kPa`) and kPa UI tooltips (toggleable in Mod Options) | `SteamTurbinePressurePatch.cs`, `ModConfig.cs`, `ModOptionsScreen.cs` |
-| **Priorities (`P`)** | Per-world priority stats, `+/-1` global shift, tracking & off-screen arrows | `PriorityStatsAnalyzer.cs`, `PriorityStatsPanel.cs`, `PriorityOverlayView.cs` |
-| **Priorities (`P`)** | `Sort` mode (`Double-tap P` / `Shift+P`) DAG sequencing, WCC dynamic colors, Ctrl grouping, save persistence & duplicant continuity | `PriorityDagManager.cs`, `PrioritySortController.cs`, `PriorityManagementPatches.cs` |
-| **Priorities (`L`)** | Per-asteroid one-shot `智能设置` & 3 s `动态接管` (live attributes/buffs, active-facility quotas, Sweep recognition, non-interruption shield, grayed-out locked UI, native `NotificationType.Neutral` staffing shortage alerts) | `SmartPrioritySolver.cs`, `SmartPriorityManager.cs`, `SmartPriorityUI.cs` |
-| **Routing** | Smart Chore Routing (`ChoreConsumer.ChooseChore` continuous utility scoring + craft-chain stickiness, 6 s soft target reservations, safe empty-handed recall, local material pickup & strict off-duty schedule respect; toggleable in Mod Options) | `SmartChoreRouter.cs` |
-| **Logistics** | Flydo forbidden from construction supply AND priority `>= 7` errands | `FetchDroneBuildSupplyPatch.cs`, `FetchDroneMaxPriorityPatch.cs` |
-| **Logistics** | Checkbox to forbid duplicants from picking up floor debris around Auto-Sweepers, Automatic Dispensers, Conveyor Chutes & Sweepy Docks (also hosts Germ Sensor threshold pickup blocking) | `TransferArmNoMinionPickupPatch.cs` |
-| **Logistics** | Bulk Move-To button for matching items + parallel multi-duplicant hauling | `BulkMoveSimilarPatch.cs` |
+| **Power (`F2`)** | Directly-connected wire highlight (color-coded by wire type) & bulk in-place wire rebuild / conversion panel | `WireNetworkHighlight.cs`, `WireRebuildPanel.cs`, `WireInPlaceUpgradeManager.cs` |
+| **Power** | Engie's Tune-Up (`PowerTinker`) consumed by energy generated rather than elapsed time | `PowerTinkerByEnergyPatch.cs` |
+| **Power** | Steam Turbine driven by steam partial pressure (`1000–3200 kPa`, toggleable in Mod Options) | `SteamTurbinePressurePatch.cs`, `ModConfig.cs`, `ModOptionsScreen.cs` |
+| **Priorities (`P`)** | Per-world priority stats, `+/-1` global shift, highlighting & off-screen arrows | `PriorityStatsAnalyzer.cs`, `PriorityStatsPanel.cs`, `PriorityOverlayView.cs` |
+| **Priorities (`P`)** | `Sort` mode (`Double-tap P` / `Shift+P`) DAG sequencing, WCC coloring, Ctrl grouping & duplicant continuity | `PriorityDagManager.cs`, `PrioritySortController.cs`, `PriorityManagementPatches.cs` |
+| **Priorities (`L`)** | Per-asteroid `智能设置` & 3 s `动态接管` with active-facility quotas, locked UI dimming & neutral staffing notices | `SmartPrioritySolver.cs`, `SmartPriorityManager.cs`, `SmartPriorityUI.cs` |
+| **Routing** | Smart Chore Routing: continuous utility scoring, craft-chain reservations, empty-handed recall & local material pickup (toggleable in Mod Options) | `SmartChoreRouter.cs` |
+| **Logistics** | Flydo excluded from construction supply and priority `>= 7` errands | `FetchDroneBuildSupplyPatch.cs`, `FetchDroneMaxPriorityPatch.cs` |
+| **Logistics** | Side-screen toggle forbidding duplicants from picking up floor debris around Auto-Sweepers, Dispensers, Chutes & Sweepy Docks | `TransferArmNoMinionPickupPatch.cs` |
+| **Logistics** | Bulk Move-To button for matching items with parallel multi-duplicant hauling | `BulkMoveSimilarPatch.cs` |
 | **QoL** | Default player command priority raised from `5` to `7` (`Enable/Disable` preserves `> 7`) | `DefaultPriorityPatch.cs` |
-| **QoL** | Removes the "too much liquid" restriction on `MopTool` | `MopUnlimitedPatch.cs` |
+| **QoL** | Removes the "too much liquid" cap on `MopTool` | `MopUnlimitedPatch.cs` |
 | **Visuals** | Food hover card tinting by refrigeration + atmosphere (Better Info Cards compatible) | `FoodInfoCardTintPatch.cs` |
 | **Visuals** | Ceramic insulated tiles tinted sky blue; Insulation tiles tinted dark green | `InsulationTileTintPatch.cs` |
 | **Industry** | Metal Refinery recipe: `100 kg Refined Carbon -> 1 kg Graphite + 99 kg Coal` | `MetalRefineryGraphitePatch.cs` |
-| **Rocketry** | Spaced Out! cluster engines exposed in Rocketry menu & buildable without a LaunchPad | `RocketEngineBuildMenuPatch.cs` |
+| **Rocketry** | Spaced Out! cluster engines available in Rocketry menu & buildable without a LaunchPad | `RocketEngineBuildMenuPatch.cs` |
 | **QoL** | Dead Duplicant/Bionic corpses can be moved (`Move To`) and deconstructed (`[X]`) into `30 kg` Meat or `30 kg` Steel | `CorpseDeconstructablePatch.cs` |
-| **QoL** | Living Duplicants/Bionics can be targeted with Attack (`[T]` / menu); victim flees all other Duplicants, dies directly without incapacitation, and triggers no Mourning buff | `MinionAttackAndFleePatch.cs` |
-| **QoL** | GeoTuner scales target geyser's overpressure limit (`maxPressure`) by the same percentage as its output boost | `GeoTunerOverpressurePatch.cs` |
-| **QoL** | Printing Pod bias selector (`None`, `Duplicant` with optional profession/archetype targeting, `Critter`, `Metals & Manufactured`, `Non-metallic Minerals`, `Organics`): strictly discovered, deduplicated across 4 slots, rarity scales up to `75%` at cycle `1000`; plus automation I/O (output green when ready, rising-edge input auto-prints one random deliverable) | `PrintingPodBiasPatch.cs`, `TelepadLogicPatch.cs` |
-| **Bio / Industry** | Organic Duplicant corpses breed biological germs with saturation overflow (`4.5B` lifetime cap → `30 kg` Fossil, ~35 cycles for 2 Duplicants); paired 3×3 three-buffer **Germ Filter (`滤菌器`)** extracts `5%` dry matter & `>= 25k/kg` biological germs (`20 kg` Water / `10 kg` Dry / `150M` Germs buffers; crafts SlimeMold at up to `1500 g/s` even without liquid input, dropping `1 kg` chunks) | `CorpseGermBreederPatch.cs`, `GermFilterBuilding.cs`, `tools/generate_germfilter_kanim.py`, `anim/` |
-| **Building QoL** | `Shift + Drag` rectangular fill building (`BuildTool`, leaves pipes/wires straight-line drag untouched) with native drag box, valid/invalid tint, rotation update & batched audio | `BuildToolRectFillPatch.cs` |
-| **Bugfix** | Fixes the vanilla `MultitoolController` / `StandardWorker` 10-second `PendingCompletion` freeze when high-skill duplicants finish fast workables (e.g. lit tiles) before `pre` ends | `WorkerPendingCompletionFixPatch.cs` |
-| **QoL** | Automatically places tile dig errands on solid material entombing completed buildings, matching the building's priority and respecting manual cancellations | `AutoDigEntombedPatch.cs` |
-| **Disease (`F9`)** | Enhanced Disease Overlay tints any cell carrying germs on gas, liquid, solid tiles, buildings, debris, plants, critters/dupes, or conduits/rails (`alpha 0.30–0.96`), with native multi-select source filter checkboxes in the legend panel (pipes/rails OFF by default) | `DiseaseOverlayEnhanced.cs` |
-| **Disease / Auto** | Germ Sensor expanded to a radius-6 circular Auto-Sweeper-style LOS range scanning open-space/room germ sources (excludes pipes & rails); forbids Duplicants from picking up floor debris/bottles exceeding the sensor's threshold (strictest minimum when ranges overlap) | `DiseaseSensorEnhancedPatch.cs`, `TransferArmNoMinionPickupPatch.cs` |
-| **Radiation** | Radiation Lamp supports 4-way mounting (`R360` left/right/ceiling/floor with foundation monitoring), 4-layer concentric persistent `Constant` emitters (`rx=ry=16`, angles `90°/120°/150°/180°`, rads `96/48/24/12`) for flicker-free exponential spill outside the `±45°` cone, and an unoccluded radius-16 semicircle build/selection range preview | `RadiationLightEnhancedPatch.cs` |
-| **Disease** | Enhanced Slimelung (`10`-cycle self-cure): progressive `-16 / cycle` `BreathMax` (hits `0` at `6.25` cycles without Swimming; suffocates even inside oxygen/Atmo Suits) and `+200 g / cycle` minimum breathable O₂ pressure, with proportional breath/suffocation thresholds and CPR guard | `SlimeSicknessEnhancedPatch.cs` |
-| **Disease** | Enhanced Food Poisoning (non-lethal `1.7` cycles): Poisson random `VomitChore` (avg `3` times/sickness; `300,000` Food Poisoning germs/vomit; interrupts work/sleep/eating, defers during Transit Tubes & uninterruptible states and fires on exit), `+100%` toilet germ output, `+20%` calorie burn (`-200 kcal/cycle`), and all meals downgraded to `Grisly Meal` (`-1` Morale) | `FoodSicknessEnhancedPatch.cs` |
-| **Disease** | Reworked Zombie Spores: cycles `1–3` apply progressive `0% → -100%` percentage debuffs across all 11 attributes (vanilla `SerumVial` cure preserved); cycle `4` transforms Duplicants into irreversible hostile `OniUtils_ZombieDuplicant` creatures (`50%` living stats, `< 32`-tile LOS targeting of uninfected colonists, punch attack + hit FX, instant kill-to-zombie conversion, continuous spore spraying) + compact sickness tooltips | `ZombieSicknessEnhancedPatch.cs` |
-| **Survival** | Starvation Attribute Penalty (`饥饿虚弱`): below `1000 kcal`, scales positive skill attributes by `Clamp(calories / 1000, 0.25, 1.0)` with safe negative-stat & multiplier-stacking guards (skips Bionics) | `StarvationPenaltyPatch.cs` |
-| **Rooms** | Double Bedroom (`双人卧室`): exactly 2 Comfy Beds + `PrivateBedroom` constraints; `+2` base Morale, `+2` extra companion Morale (`1.5` cycles, non-stacking, locked partner ref) after `1` schedule block (`25 s`) of compatible (`M↔F` / `NB↔NB`) co-sleeping, with inverted stamina recovery (`BedroomStamina` solo / `LuxuryBarracksStamina` when qualifying) | `DoubleBedroomPatch.cs` |
-| **Schedule** | Flex Schedule (`弹性工作制`): per-asteroid hourly scheduling for standard Duplicants (skips Bionics, preserves vanilla schedules untouched) with sleep/downtime debounce, rate-aware bladder threshold (`80%` normal / `60%` accelerated), stress threshold (`>= 60%`), staggered daily showers, role staggering (priority-weighted), Double Bedroom roommate sync (`优先保士气` / `优先保排班`), `ChoreConsumerState.scheduleBlock` & `RecreationTimeMonitor` hooks, and compact native `ScheduleScreenEntry` UI | `FlexScheduleManager.cs`, `FlexScheduleUI.cs` |
-| **Debug / Dev** | In native debug mode (`DebugHandler.enabled`), selecting a Planter Box, Farm Tile, or Hydroponic Farm opens a docked UI to instantly plant/replace any compatible crop (ignoring seed inventory & discovery), set mature, or clear without dropping stored fertilizer/liquid | `DebugPlotPlantPanel.cs` |
-| **Debug / Dev** | In native debug mode (`DebugHandler.enabled`), selecting a living Duplicant opens a docked UI to toggle-infect/cure any registered sickness (auto-clearing antibodies), advance active sickness progress by `+0.25` cycle, or cure all at once | `DebugDupeSicknessPanel.cs` |
-| **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP/1.1 debug bridge & dynamic in-memory Harmony hot-patch loader with atomic rollback (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
+| **QoL** | Living Duplicants/Bionics can be targeted with Attack (`[T]` / menu); victims flee all colonists, die directly, and do not trigger Mourning | `MinionAttackAndFleePatch.cs` |
+| **QoL** | GeoTuner scales target geyser overpressure limit (`maxPressure`) by the same percentage as its output boost | `GeoTunerOverpressurePatch.cs` |
+| **QoL** | Printing Pod bias selector (with optional Duplicant profession targeting, strict discovery, cycle-scaled rarity up to `75%`) & automation I/O | `PrintingPodBiasPatch.cs`, `TelepadLogicPatch.cs` |
+| **Bio / Industry** | Organic corpse biological germ breeding (`4.5B` cap → `30 kg` Fossil) & 3×3 three-buffer **Germ Filter (`滤菌器`)** crafting SlimeMold up to `1500 g/s` | `CorpseGermBreederPatch.cs`, `GermFilterBuilding.cs`, `tools/generate_germfilter_kanim.py`, `anim/` |
+| **Building QoL** | `Shift + Drag` rectangular fill building (wires/pipes retain straight-line drag) | `BuildToolRectFillPatch.cs` |
+| **Bugfix** | Eliminates the 10-second `PendingCompletion` freeze on fast-finishing `Workable` tasks | `WorkerPendingCompletionFixPatch.cs` |
+| **QoL** | Auto-places matching-priority tile dig errands on solid material entombing completed buildings | `AutoDigEntombedPatch.cs` |
+| **Disease (`F9`)** | All-source Disease Overlay with clear `log10` tinting & native multi-select legend filters (pipes/rails OFF by default) | `DiseaseOverlayEnhanced.cs` |
+| **Disease / Auto** | Germ Sensor with radius-6 circular LOS range (open space/rooms, excludes pipes/rails) & strictest-threshold debris pickup blocking | `DiseaseSensorEnhancedPatch.cs`, `TransferArmNoMinionPickupPatch.cs` |
+| **Radiation** | Radiation Lamp with 4-way mounting (`R360`), 4-layer concentric exponential cone spill & radius-16 coverage preview | `RadiationLightEnhancedPatch.cs` |
+| **Disease** | Enhanced Slimelung (`10`-cycle duration): progressive `-16 / cycle` `BreathMax` & `+200 g / cycle` minimum O₂ pressure | `SlimeSicknessEnhancedPatch.cs` |
+| **Disease** | Enhanced Food Poisoning (`1.7` cycles): avg `3` interrupting vomits (`300k` germs each), `+100%` toilet germs, `+20%` calorie burn & `Grisly Meal` | `FoodSicknessEnhancedPatch.cs` |
+| **Disease** | Reworked Zombie Spores: `0% → -100%` attribute decay over cycles `1–3`; hostile zombification at cycle `4` (`50%` stats, `< 32`-tile LOS chase, chain conversion) | `ZombieSicknessEnhancedPatch.cs` |
+| **Survival** | Starvation Attribute Penalty (`饥饿虚弱`): below `1000 kcal`, scales positive skill attributes by `Clamp(calories / 1000, 0.25, 1.0)` | `StarvationPenaltyPatch.cs` |
+| **Rooms** | Double Bedroom (`双人卧室`): 2 Comfy Beds + `PrivateBedroom` rules; `+2` base Morale, `+2` extra companion Morale (`1.5` cycles) & conditional stamina recovery | `DoubleBedroomPatch.cs` |
+| **Schedule** | Flex Schedule (`弹性工作制`): per-asteroid hourly scheduling with debounce locks, rate-aware bladder & stress thresholds, daily showers, role staggering & Double Bedroom sync | `FlexScheduleManager.cs`, `FlexScheduleUI.cs` |
+| **Colony / Morale** | Reworked Mourning: event-driven `< 32`-tile LOS corpse discovery (`Shock → Cringe`), rest-time same-room contagion (`Disappointed`), once per `(Duplicant, corpse)` | `MourningReworkPatch.cs` |
+| **Bugfix** | Accurate Hit-Point Death Causes (`Overheating`, `Frozen`, `HitByHighEnergyParticle`, `Explosion`, `Combat`, `Generic`) | `DeathCauseFixPatch.cs` |
+| **Debug / Dev** | Debug-mode docked UI on farm plots to plant, mature, or clear compatible crops | `DebugPlotPlantPanel.cs` |
+| **Debug / Dev** | Debug-mode docked UI on living Duplicants to toggle sicknesses, advance progress (`+0.25` cycle), or cure all | `DebugDupeSicknessPanel.cs` |
+| **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP debug bridge & in-memory Harmony hot-patch loader (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
 
 ---
 
@@ -183,8 +187,7 @@ Inside the **Power Overlay (`F2`)**:
   - **Recursive transformer penetration toggle** (`穿透变压器: 开/关`, enabled by default): expands downstream consumers through parallel and chained transformers, excluding transformers that have downstream loads while keeping empty/disconnected ones visible.
   - **Two-level expandable hierarchy**: `Building Category -> Building Name`, displaying real-time wattage, rated demand, and wire capacity.
   - **Click-to-track**: click any category or building entry to highlight matching consumers across the current asteroid with pulsing blueprint brackets, on-screen wattage pills, and **24-sector clickable off-screen edge arrows** showing aggregated wattage and building count.
-- **Scroll-wheel protection**: zooming while the pointer is over the stats panel is consumed so the camera doesn't jump.
-- The legacy top-left `Oni-Utils` button was removed for a cleaner HUD.
+- **Scroll-wheel protection**: zooming while the pointer is over the stats panel is consumed so the camera stays put.
 
 ![Power Overlay Density Heatmap, Transformer Penetration and Tracking](docs/images/circuit_panel_restyled.png)
 
@@ -218,7 +221,7 @@ Click any wire segment in the **Power Overlay (`F2`)** and every part that is *p
   - Wire tiles map to the target family's wire prefab (`Wire` / `HighWattageWire` / `WireRefined` / `WireRefinedHighWattage` / `WireRubber`); bridges and joint plates map to the family's bridge/joint-plate prefab (`WireBridge` / `WireBridgeHighWattage` / `WireRefinedBridge` / `WireRefinedBridgeHighWattage` / `WireRubberBridge`), keeping orientation and endpoints.
   - Connected switches are left untouched in conversion mode (`开关 N 不变`), and existing target-type parts with the selected material are skipped; parts that still need a material change are rebuilt normally.
   - **In-place direct construction (no power outage)**: instead of ordering a deconstruction first (duplicants racing to strip every wire, then slowly rebuilding), a construction blueprint is placed *over* each old part while it keeps carrying power. When construction finishes, the old part is removed at the exact same moment the new one spawns.
-    - **Wire tiles** (`ReplacementWire`) and **joint plates** (`ReplacementTile`) use ONI's native replacement-tile flow: the old part stays active until the blueprint completes; the blueprint copies the old wire's directional `Connections` (`KAnimGraphTileVisualizer.Connections | electricalConduitSystem.GetConnections(cell, false)`), so rebuilt/upgraded wires keep their exact connectivity instead of becoming isolated nodes. Joint plates also preserve orientation and wait for `SimCellOccupier` cell clearing before placing the new plate (fixing joint plates vanishing on rebuild).
+    - **Wire tiles** and **joint plates** use ONI's native replacement-tile flow, preserving directional wire connections and joint-plate orientation until construction finishes.
     - **3-wide wire bridges and circuit switches** (non-replacement buildings) use an overlay blueprint + swap flow in `WireInPlaceUpgradeManager`: the blueprint is constructed on top, `HasInvalidPorts` flags are cleared, and on completion the old part is refunded and deleted; cancelling the blueprint restores the old part's grid registration untouched.
     - **Joint-plate conversion** (`重建为高负荷导线` converts `WireBridgeHighWattage` → `WireRefinedBridgeHighWattage`) and cross-geometry bridge/plate conversions are handled too; the old material is refunded via `Deconstructable.SpawnItemsFromConstruction` and the new blueprint uses the normal fetch/build chores at the player's current build priority.
   - Tech must be researched (unless sandbox/debug) and materials are consumed by the normal blueprint construction. The panel's `取消全部相连重建` / `取消已下达的重建` buttons cancel the placed blueprints without touching the still-working old wires.
@@ -376,8 +379,7 @@ Adds a native **`ICheckboxControl` SideScreen toggle** (`拾取限制` / "Forbid
 Adds a native **`ISidescreenButtonControl` button** (`批量搬运`) on `MovePickupablePlacer`:
 
 - Copies an existing Move-To order to **all matching items on the current world**.
-- **Fixes the vanilla `"Unreachable / Cannot Pick Up"` bug** (`MovePickupableChore.States.IsDeliveryComplete` stale precondition) that previously broke bulk-created haul orders.
-- **Parallel multi-duplicant dispatch**: spawns parallel move chores scaled to `Clamp(liveMinions + 4, 8, 32)` so large stacks (e.g. 100+ water bottles) get hauled by the whole colony instead of one lone duplicant.
+- **Parallel hauling**: dispatches up to `Clamp(liveMinions + 4, 8, 32)` concurrent haulers so large stacks (e.g. 100+ water bottles) move quickly across the colony.
 
 ![Bulk Move-To and Flydo Priority Restriction](docs/images/bulk_move_and_flydo_guard.png)
 
@@ -433,8 +435,7 @@ Registers a new recipe in the Metal Refinery (`MetalRefineryConfig`):
 Exposes all **8 Spaced Out! cluster rocket engines** directly in the **`Rocketry` -> `engines`** build menu and allows building/cancelling/deconstructing them **without a LaunchPad** (`BuildLocationRule.Anywhere`):
 
 - `CO2Engine`, `SugarEngine`, `SteamEngineCluster`, `KeroseneEngineClusterSmall`, `KeroseneEngineCluster`, `BiodieselEngineCluster`, `HydrogenEngineCluster`, `HEPEngine`
-- Includes a `CodexEntryGenerator.GenerateDLC1RocketryEntries` transpiler to prevent duplicate-key crashes.
-- Includes targeted null-`CraftInterface` guards across `RocketModuleCluster`, `ReorderableBuilding`, `RocketEngineCluster`, `RocketLaunchConditionVisualizerEffect`, `RocketSimpleInfoPanel`, `LaunchButtonSideScreen`, `RocketInteriorSectionSideScreen`, `LaunchableRocketCluster`, and `RocketHeightLimit` so standalone engines never throw `NullReferenceException` (including when opening the Change Module / Material screen).
+- Standalone engines support placement, material switching, cancellation, and deconstruction without a LaunchPad or `CraftInterface`.
 
 ![Standalone Cluster Rocket Engines](docs/images/rocket_engines_menu.png)
 
@@ -457,7 +458,7 @@ Completes the resource-recycling loop with `CorpseDeconstructablePatch.cs` (`Min
 - **Player-targetable Duplicants & Bionics**: living Duplicants/Bionics can be marked via the **Attack (`[T]`)** drag tool or the side-menu `Attack / Cancel Attack` button, and cancelled with `[C]` or the button.
 - **Immediate mob response & direct kill**: marking refreshes every living Duplicant's `ThreatMonitor` on the same world so all eligible duplicants converge with `AttackChore`; when a targeted victim hits `0 HP`, `canBeIncapacitated` is bypassed so they go straight to `Deaths.Slain` instead of collapsing for rescue.
 - **Smart multi-threat flee**: the targeted victim is forced out of `WillFight()` and runs a custom `FleeAllMinionsChore` that scores reachable tiles against **every other living Duplicant** on the same world (maximizing minimum distance + average distance, replanning when pursuers close within `3.5` tiles, and avoiding notification spam).
-- **No Mourning buff**: `MinionHostileMarker` persists `SuppressMourning` through the dying animation and save/load; `MinionModifiers.OnDeath` skips granting `Mourning` to the colony when that victim dies. Normal accidental deaths still mourn as usual.
+- **No Mourning buff**: `MinionHostileMarker` persists `SuppressMourning` through the dying animation and save/load, ensuring player-targeted victims never trigger the reworked sight-based Mourning check either.
 
 <table>
   <tr>
@@ -543,12 +544,9 @@ Hold **`Shift` + Left-Drag** while placing any standard (non-`OnePerWorld`) buil
 - **Multi-tile & rotation support**: packs footprints edge-to-edge based on rotated `PlacementOffsets` bounds, updates the drag box immediately when pressing rotate mid-drag (`BuildTool.TryRotate`), aligns the `visualizer` per cell for `LogicPorts` / `LogicGateBase` buildings, updates pending construction resource counts, and batches placement sounds / `NOMATERIAL` PopFX.
 - **Hover hint & clean cancel**: appends `按住 Shift 拖拽：矩形填充建造` to `BuildToolHoverTextCard`; right-click, `Esc`, `DragTool.CancelDragging`, or tool deactivation cleanly tears down the preview.
 
-### Fast-Worker `PendingCompletion` Deadlock Fix
+### Fast-Worker `PendingCompletion` Freeze Fix
 
-Fixes the vanilla ONI animation deadlock where high-skill duplicants (e.g. high Construction under Lit Workspace) finish a fast `Workable` before `MultitoolController.pre` completes its intro animation (`WorkerPendingCompletionFixPatch.cs`):
-
-- **Root cause**: vanilla `MultitoolController` only listens for `GameHashes.WorkerPlayPostAnim` inside `loop` (not `pre`), leaving `StandardWorker` frozen in `State.PendingCompletion` playing a looping/idle animation until the 10-second safety timeout forces `CompleteWork()`.
-- **Dual safeguard**: adds the missing `pre → pst` transition (and `loop`-entry check) in `MultitoolController.InitializeStates`, plus a `StandardWorker.Work` Prefix that forces `MultitoolController → pst` or clears non-synchronized `Loop`/`Paused` deadlocks after `0.25 s`, logging recoveries to the debug bridge (`/logs`).
+Resolves the 10-second `PendingCompletion` pause when high-skill duplicants finish a fast `Workable` (e.g. lit tiles) before the multitool intro animation ends (`WorkerPendingCompletionFixPatch.cs`). Fast tasks transition directly into post-work completion and release the worker after at most `0.25 s` if stuck.
 
 ### Auto-Dig Entombed Buildings
 
@@ -564,7 +562,7 @@ Replaces vanilla `SimDebugView` disease coloring (which ignores non-grid objects
 
 - **All-source coverage** (refreshed every `0.25 s` only while `F9` is open): grid gas/liquid/natural solids, completed buildings/tiles/backwalls, loose/stored/carried `Pickupables`, plants/crops, duplicants/critters, and liquid/gas/solid conduits.
 - **Crisp, clearly visible scaling**: switches the disease texture to `FilterMode.Point` and maps `log10(count)` from `alpha = 0.30` (visible even at `1` germ) up to `0.96` (`>= 1,000,000` germs), respecting fog-of-war and resolving mixed-germ cells by dominant type.
-- **Native multi-select legend filters**: injects `isToggleInclusive` checkboxes into the top-right Disease legend (`气体`, `液体`, `自然方块`, `建筑与砖块`, `物品碎片`, `植物与生物` ON by default; `液体管道`, `气体管道`, `运输轨道` OFF by default). Prevents disabled rail items or critters from leaking back in via the `Pickupables` scan.
+- **Source filters**: native multi-select checkboxes in the top-right legend (`气体`, `液体`, `自然方块`, `建筑与砖块`, `物品碎片`, `植物与生物` ON by default; `液体管道`, `气体管道`, `运输轨道` OFF by default). Unchecked categories are excluded cleanly from the overlay.
 
 <p align="center">
   <img src="docs/images/disease_overlay_filters.png" alt="Enhanced Disease Overlay with all-source tinting and native legend checkboxes" width="100%" />
@@ -575,9 +573,9 @@ Replaces vanilla `SimDebugView` disease coloring (which ignores non-grid objects
 
 Upgrades `LogicDiseaseSensor` (`DiseaseSensorEnhancedPatch.cs`) with three cohesive behaviors:
 
-- **Radius-6 circular Auto-Sweeper-style range**: attaches a `RangeVisualizer` across preview, under-construction, and complete prefabs via `BuildingConfigManager.RegisterBuilding`, rendering a crisp `13×13` Euclidean radius-6 circle with `Grid.TestLineOfSight(..., Grid.IsSolidCell, blocking_tile_visible: true)` so solid tiles themselves are sensed without seeing through walls.
-- **Open-space sensing & dominant-germ icon tint**: scans grid media, `Pickupables` linked lists, building surfaces + `Storage.items`, foundation tiles, plants, and duplicants/critters within visible cells (no vacuum freeze), tinting the sensor's `germs` symbol with the dominant germ detected. Intentionally excludes liquid/gas pipes and shipping rails so dedicated conduit/rail germ sensors keep their role.
-- **Strict threshold pickup blocking**: publishes an immutable `cell -> min(threshold)` snapshot consumed by `TransferArmPickupRestrictManager` (`TransferArmNoMinionPickupPatch.cs`). Any floor debris or bottle (`storage == null`, non-`Creature`) inside range whose `DiseaseCount` strictly exceeds the threshold is forbidden to Duplicants (Auto-Sweepers, Sweepies, and stored items are unaffected); overlapping sensors apply the strictest (minimum) threshold. Adjusting the threshold slider immediately interrupts Duplicants heading to pick up now-blocked items.
+- **Radius-6 circular range**: displays a `13×13` Euclidean radius-6 Auto-Sweeper-style LOS boundary; solid tiles themselves are sensed without seeing through walls.
+- **Sensing scope**: scans grid media, loose debris, building surfaces and internal storage, foundation tiles, plants, and duplicants/critters within visible cells (including vacuum), tinting the sensor icon with the dominant germ detected. Liquid/gas pipes and shipping rails are excluded so conduit/rail germ sensors keep their dedicated role.
+- **Threshold pickup blocking**: floor debris and bottles (`storage == null`, non-`Creature`) inside range whose `DiseaseCount` strictly exceeds the threshold are forbidden to Duplicants (Auto-Sweepers, Sweepies, and stored items remain unaffected). Overlapping sensors enforce the strictest (minimum) threshold; lowering the slider interrupts Duplicants already heading for now-blocked items.
 
 <p align="center">
   <img src="docs/images/germ_sensor_los_range.png" alt="Enhanced Germ Sensor radius-6 circular Auto-Sweeper-style LOS range" width="100%" />
@@ -588,14 +586,14 @@ Upgrades `LogicDiseaseSensor` (`DiseaseSensorEnhancedPatch.cs`) with three cohes
 
 Upgrades `RadiationLight` (`RadiationLightEnhancedPatch.cs`):
 
-- **4-way mounting (`PermittedRotations.R360`)**: allows attaching to left, right, ceiling, or floor tiles (compatible with legacy `FlipH` lamps). Scoped `[ThreadStatic]` hooks on `BuildingDef.IsValidPlaceLocation`, `IsValidBuildLocation`, `RequiresFoundation.OnFoundationChanged`, and `BuildingDef.CheckFoundation` check the rotated anchor block without affecting other `OnWall` buildings, and vertical mounts attach an extra `solidChangedLayer` listener so removing the ceiling/floor anchor tile immediately flags missing foundation.
-- **Flicker-free 4-layer concentric emission**: silences the lamp's single built-in emitter and drives 4 persistent native `Constant` Sim emitters per active lamp (`rx = ry = 16`, because native `Sim.dll` zeroes out vertical `270° / -90°` beams when `emitRadiusX != emitRadiusY`):
+- **4-way mounting (`PermittedRotations.R360`)**: attaches to left, right, ceiling, or floor tiles (existing `FlipH` lamps remain compatible). Foundation checks follow the rotated anchor tile, so removing the supporting ceiling/floor tile triggers missing-foundation status.
+- **4-layer concentric emission**: distributes radiation across four nested cones (`rx = ry = 16`) for smooth exponential spill beyond the original `±45°` cone:
   - `90°` (`±45°`): `96 rads`
   - `120°` (`±60°`): `48 rads`
   - `150°` (`±75°`): `24 rads`
   - `180°` (`±90°`): `12 rads`
-  - Totals `180` inside the original `±45°` cone (balanced against vanilla `240`) and steps down outside (`84 → 36 → 12`), driven purely by spawn/toggle/destroy events with zero per-frame polling or flicker.
-- **Build & selection range preview**: attaches a native `RangeVisualizer` rendered by `RangeVisualizerEffect` in radiation-green, displaying the unoccluded theoretical radius-16 semicircle aligned with the lamp's rotated emission direction (ignoring walls/obstructions).
+  - Combined output is `180 rads` inside `±45°` (versus vanilla `240`), stepping down outside (`84 → 36 → 12`).
+- **Range preview**: build and selection overlays render a radiation-green radius-16 semicircle aligned to the lamp's direction (theoretical unoccluded coverage).
 
 <p align="center">
   <img src="docs/images/radiation_lamp_4way_range.png" alt="Ceiling-mounted Radiation Lamp with unoccluded radius-16 semicircle coverage preview" width="100%" />
@@ -606,24 +604,19 @@ Upgrades `RadiationLight` (`RadiationLightEnhancedPatch.cs`):
 
 Makes `SlimeSickness` a genuinely dangerous infection for organic Duplicants (`MinionConfig.ID`) while keeping vanilla contagion mechanics intact (`SlimeSicknessEnhancedPatch.cs`):
 
-- **Extended self-cure**: extends `SicknessDuration` from `2220 s` (`3.7` cycles) to `6000 s` (`10` cycles). All vanilla symptoms remain unchanged (`Athletics -3`, `BreathDelta -1.25×`, coughing Polluted Oxygen with `1000` Slimelung germs, and Sick Bay Medical Pack treatment).
-- **Progressive lung capacity loss (`BreathMax`)**: continuously applies `-16 / cycle`, tracked directly from vanilla's serialized `SicknessInstance.GetPercentCured()`. Without the Swimming skill (`+100` lung capacity), `BreathMax` hits `0` at **`6.25` cycles** (fatal suffocation); with Swimming, Duplicants reach `10` cycles with `40` remaining capacity and can self-cure. Sets `Breath.maxAttribute.TotalValueLowerBound = 0f` so learning Swimming mid-sickness accurately restores positive capacity from the raw modifier sum.
-- **Rising minimum O₂ pressure (`OxygenBreather.noOxygenThreshold`)**: adds `+200 g / cycle` (`+0.20 kg/cycle`) on top of the `50 g` base threshold (`1.30 kg` at `6.25` cycles, `2.05 kg` at `10` cycles).
-- **Vanilla breath/suffocation safeguards & live symptoms**:
-  - `BreathMonitor.GetBreath` returns `0f` when `BreathMax <= 0` (avoids `NaN` progress bars).
-  - `BreathMonitor.IsLowBreath`, `SuffocationMonitor.IsBreathLow`, and `SuffocationMonitor.IsSuffocating` scale thresholds proportionally when `0 < BreathMax < 100` to prevent gasping stun-locks.
-  - `SuffocationMonitor.CanBreath` returns `false` when `BreathMax <= 0` (outside transit tubes), forcing suffocation incapacitation and death even inside pure oxygen or Atmo Suits.
-  - `ResuscitateSuffocatedChore` checks `OniUtils_HasLungCapacity` so other Duplicants do not get stuck in an infinite CPR loop unless Swimming is assigned during the 120 s window.
-  - Live disease descriptors show current `BreathMax` penalty and current minimum breathable O₂ pressure; all modifiers restore cleanly on cure or death.
+- **Extended self-cure**: `10` cycles (`6000 s`, up from `3.7` cycles). Vanilla symptoms (`Athletics -3`, `BreathDelta -1.25×`, Polluted Oxygen coughs with `1000` Slimelung germs, and Sick Bay treatment) still apply.
+- **Progressive lung capacity loss (`BreathMax`)**: `-16 / cycle`. Without the Swimming skill (`+100` lung capacity), `BreathMax` reaches `0` at **`6.25` cycles** (fatal suffocation even in oxygen or Atmo Suits); with Swimming, Duplicants retain `40` capacity at cycle `10` and can recover. Learning Swimming mid-sickness restores positive capacity immediately.
+- **Rising minimum O₂ pressure**: `+200 g / cycle` above the `50 g` base threshold (`1.30 kg` at `6.25` cycles, `2.05 kg` at `10` cycles).
+- **Notes**: breath/low-oxygen/suffocation thresholds scale proportionally while `0 < BreathMax < 100`. Resuscitation (`CPR`) is unavailable while `BreathMax <= 0` unless the Swimming skill is learned during the `120 s` window. Live tooltips display both the current `BreathMax` penalty and minimum breathable O₂ pressure.
 
 ### Enhanced Food Poisoning (Interrupting Vomiting, +20% Calories & Grisly Meals)
 
 Keeps `FoodSickness` non-lethal (`Severity.Minor`, `1020 s` / `1.7` cycles, vanilla `BladderDelta`, `ToiletEfficiency`, `StaminaDelta`, anims/emotes, and Curative Tablet cure unchanged) while making outbreaks acutely disruptive for organic Duplicants (`FoodSicknessEnhancedPatch.cs`):
 
-- **Interrupting random vomiting (avg `3` times per sickness)**: rolls a Poisson trigger every `SIM_4000ms` calibrated across the active sickness window (`~975 s` after accounting for three `~15 s` vomit chores). Spawns vanilla `VomitChore` (same as `StressVomiter`: `0.9 kg` Polluted Water carrying **`300,000`** Food Poisoning germs + vanilla `Vomiting` calorie drain at `-30,000 cal/s`) and calls `BrainScheduler.PrioritizeBrain` to immediately interrupt work (including `!!`), sleep, eating, and downtime. When rolled during Transit Tube travel, falling, checkpoints, suit markers, life-safety/incapacity chores, peeing, or clinic rest (`interruptExclusion`), the vomit queues in `pendingVomit` and triggers immediately upon exit (guarded by `OniUtils_CanVomitNow` precondition).
-- **`+100%` toilet germ output**: doubles both waste germs (`diseasePerFlush`) and hand germs (`diseaseOnDupePerFlush`) when a Food-Poisoned Duplicant uses an Outhouse (`Toilet`), Lavatory, or Wall Toilet (`FlushToilet`).
-- **`+20%` calorie burn**: adds a flat `CaloriesDelta` modifier (`CALORIES_BURNED_PER_SECOND * 0.2`, `-200 kcal/cycle`), matching vanilla `CalorieBurner`.
-- **Blocked food morale ("always Grisly Meal")**: intercepts `Effects.Add` (3-arg overload) so any `EdibleQuality` effect (`EdibleMinus2`–`Edible3`) added while infected becomes `EdibleMinus3` (`Grisly Meal`, `-1` Morale), and immediately downgrades any existing meal quality buff on infection while preserving its remaining duration.
+- **Interrupting vomiting (avg `3` times per sickness)**: triggers random `VomitChore` episodes (`0.9 kg` Polluted Water carrying **`300,000`** Food Poisoning germs plus `-30,000 cal/s` drain during vomiting). Interrupts work (including `!!`), sleep, eating, and downtime. Episodes occurring inside Transit Tubes, while falling, at checkpoints/suit markers, during peeing, life-safety/incapacity chores, or clinic rest are deferred and fire immediately on exit.
+- **`+100%` toilet germ output**: doubles both waste germs and hand germs when an infected Duplicant uses an Outhouse, Lavatory, or Wall Toilet.
+- **`+20%` calorie burn**: adds `-200 kcal/cycle` to calorie consumption.
+- **Blocked food morale**: all meal quality buffs (`EdibleMinus2`–`Edible3`) are downgraded to `Grisly Meal` (`-1` Morale) while infected, including any buff already active at infection.
 
 ### Reworked Zombie Spores (Progressive Debuff & Hostile Zombification)
 
@@ -634,7 +627,7 @@ Transforms `ZombieSickness` into a two-stage existential colony threat while kee
   - Replaces vanilla flat `-10` attribute penalties with progressive percentage modifiers (`is_multiplier: true`) ramping linearly from **`0%` to `-100%`** across all 11 Duplicant attributes, tracked independently via a serialized `ZombieSicknessTracker` so medical beds cannot shorten the transformation timer.
 - **Cycle `4+` (Full Zombification, `>= 1800 s`)**:
   - Safely defers while inside Transit Tubes or `Stored` states, then transforms the Duplicant in-place into a custom hostile creature prefab (`OniUtils_ZombieDuplicant`, labeled `尸变 · <Name>`).
-  - Drops carried items, unassigns beds/equipment, plays death audio, triggers colony `Mourning` (unless suppressed on player-targeted Duplicants), posts a safe `GenericMessage`, and destroys the original `Minion` GameObject so zero ghost colonists remain in colony rosters or priority solvers.
+  - Drops carried items, unassigns beds/equipment, plays death audio, posts a notification, and removes the original Duplicant from colony rosters and priority solvers (no Mourning broadcast since no corpse remains).
   - **Attributes & appearance**: snapshots `50%` of pre-infection living stats (after temporarily removing the `-100%` sickness debuff), driving movement speed via `Athletics` and melee damage via `Strength`/`Digging`. Retains original `Personality`, hair/face overrides, spore locomotion overrides, necrotic green tint, and `FXHelpers`-created `spore_fx_kanim` loop.
   - **AI, sight & contagion**:
     - Uses custom `ZombiePathFinderAbilities` (respects locked door permissions; blocks Transit Tubes, Hover, and Swim nav types) with `UpdateTarget` chase tracking, clean `Fallers`/`Gravities` clearing during navigation, and a `2.5 s` stuck-transition watchdog (ignoring legitimate door waits).
@@ -655,42 +648,73 @@ Transforms `ZombieSickness` into a two-stage existential colony threat while kee
 
 Applies a dynamic skill penalty to standard Duplicants running critically low on calories (`StarvationPenaltyPatch.cs`; skips Bionics since `MAX_CALORIES == 0`):
 
-- **Threshold & scaling**: below **`1,000 kcal`** (ONI internal `1,000,000`), applies a dynamic `is_multiplier` modifier of `Clamp(calories / 1000, 0.25, 1.0) - 1.0` (`0%` down to **`-75%`**) across all 12 skill attributes (`Athletics`, `Strength`, `Digging`, `Construction`, `Art`, `Caring`, `Learning`, `Machinery`, `Cooking`, `Botanist`, `Ranching`, `SpaceNavigation`).
-- **Safe math guards**: inspects `AttributeInstance.Modifiers` (`ArrayRef<AttributeModifier>`) directly to skip zero/negative attributes (preventing ONI's `Mathf.Abs(num) * mult` formula from making negative stats worse) and caps combined negative multipliers so stacking with late-stage Zombie Spores never flips totals negative.
-- **Status effect**: displays `饥饿虚弱` (`OniUtils_StarvationPenalty`) with live remaining kcal and penalty percentage, clearing immediately once back at `>= 1,000 kcal`.
+- **Threshold & scaling**: below **`1,000 kcal`**, positive skill attributes are multiplied by `Clamp(calories / 1000, 0.25, 1.0)` (up to **`-75%`**) across all 12 skills (`Athletics`, `Strength`, `Digging`, `Construction`, `Art`, `Caring`, `Learning`, `Machinery`, `Cooking`, `Botanist`, `Ranching`, `SpaceNavigation`).
+- **Impact & notes**: applies only to standard Duplicants (Bionics are unaffected). Negative attributes are left unchanged, and combined multiplier penalties (e.g. alongside late-stage Zombie Spores) are clamped so stats do not flip sign. Displays the `饥饿虚弱` status effect with remaining kcal and penalty percentage until back at `>= 1,000 kcal`.
 
 ### Double Bedroom (`双人卧室`)
 
-Adds a new Sleep-category room type rewarding shared housing with coordinated schedules (`DoubleBedroomPatch.cs`):
+Adds a Sleep-category room rewarding shared housing with compatible schedules (`DoubleBedroomPatch.cs`):
 
-- **Room requirements** (`OniUtils_DoubleBedroom`): custom primary constraint **`两张舒适的床`** (exactly `2` `LuxuryBedType` buildings) plus all 7 vanilla `PrivateBedroom` constraints (no cots, `24–64` tiles, ceiling height `>= 4`, `>= 2` decor buildings, no industrial machinery, full backwall). Registered in the `upgrade_paths` of `Bedroom` and `Barracks`.
-- **Base Morale**: grants **`RoomDoubleBedroom`** (`+2` Morale, sharing `RoomBedroom`'s `stompGroup`, `stompPriority`, and duration so sleep-room bonuses never stack).
-- **Companion Morale (`相伴入眠`)**: sleeping concurrently for at least **`1` schedule block (`25 s`)** with a compatible roommate (`MALE ↔ FEMALE` or `NB ↔ NB`) grants **`+2` extra Morale** for **`1.5` cycles (`900 s`)** upon waking. Non-stacking and locked via serialized `Ref<MinionIdentity>` (`buffPartner`): while active, the buff cannot be provided to or refreshed by a third party, though the same partner can refresh it mutually.
-- **Inverted stamina recovery**: dynamically swaps between `BedroomStamina` and `LuxuryBarracksStamina` per sleeping session rather than writing a static entry in `Bed.roomSleepingEffects`:
-  - **Qualifying for companion Morale** (with a compatible, unlocked partner or already qualified this sleep session) → **`LuxuryBarracksStamina`** (slower);
-  - **Solo / incompatible / partner-locked** → **`BedroomStamina`** (faster).
-  - Supports mid-sleep save reload recovery via a single-check `Sleepable.OnWorkTick` fallback.
+- **Room requirements**: exactly `2` Comfy Beds (`两张舒适的床`) plus all 7 `PrivateBedroom` constraints (no cots, `24–64` tiles, ceiling height `>= 4`, `>= 2` decor buildings, no industrial machinery, full backwall).
+- **Morale bonuses**:
+  - **Base**: **`+2` Morale** (`RoomDoubleBedroom`, same non-stacking sleep-room tier as `PrivateBedroom`).
+  - **Companion (`相伴入眠`)**: sleeping concurrently for at least **`1` schedule block (`25 s`)** with a compatible roommate (`MALE ↔ FEMALE` or `NB ↔ NB`) grants **`+2` extra Morale** for **`1.5` cycles (`900 s`)** on waking. While active, the buff is bound to that partner (non-stacking; only the same partner can refresh it).
+- **Stamina recovery trade-off**:
+  - Qualifying for `相伴入眠` → slower **`LuxuryBarracksStamina`**.
+  - Solo / incompatible / partner-bound elsewhere → faster **`BedroomStamina`**.
+- **Notes**: requires full background walls (drywall/pixel pack) on every room tile and at least `2` decor buildings.
+
+![Double Bedroom Room Type Overlay](docs/images/double_bedroom.png)
 
 ### Flex Schedule (`弹性工作制`)
 
-Per-asteroid hourly dynamic scheduling that leaves vanilla `Schedule` assets completely untouched (`FlexScheduleManager.cs`, `FlexScheduleUI.cs`):
+Per-asteroid hourly dynamic scheduling for standard Duplicants (`FlexScheduleManager.cs`, `FlexScheduleUI.cs`):
 
-- **Architecture & full vanilla integration**:
-  - Toggleable and persisted independently per asteroid (`FlexScheduleSaveComponent`), managing only living standard Duplicants (skips Bionics and preserves `isDefaultForBionics` schedules).
-  - Persists each Duplicant's state, debounce locks, and 24-hour cycle-aligned history (`hourGroupIds`, `hourCycles`, `hourReasons`) on `FlexDupeScheduleComponent`.
-  - Patches `ScheduleManager.IsAllowed`, `ScheduleManager.Sim33ms`, `Schedule.Tick` (silences chimes/notifications for managed Duplicants while preserving vanilla `progressTimetableIdx` rotation), `RecreationTimeMonitor.Instance.OnScheduleBlocksTick` (preserves `+1..+5` downtime Morale), and **`ChoreConsumerState.Refresh` / constructor** (so `ChorePreconditions.IsScheduledTime` sees the flex virtual `ScheduleBlock` instead of the untouched vanilla schedule).
-  - Turning Flex Schedule off instantly snaps Duplicants back to the player's untouched vanilla schedule.
-- **Hourly decision pipeline**:
-  - **Debounce locks**: once in `Sleep`, stays asleep until stamina **`>= 95%`** (emergency break only at `< 500 kcal` or bladder `>= 98%`); consecutive `Recreation` exits early once fed (`>= 2,200 kcal`), relieved (`bladder < 40%`), and unstressed (`stress < 60%`).
-  - **Emergency red lines** (bypass role staggering): stamina `< 20%` → `Sleep`; calories `< 1,300 kcal` → `Recreation` (`300 kcal` buffer above starvation penalty); **bladder `>= 80%` normal / `>= 60%` when `bladder.GetDelta()` exceeds `1.05×` vanilla rate** (Food Poisoning, Small Bladder, etc.) → `Recreation`; **stress `>= 60%`** → `Recreation` (no preventive stress rest below `60%`).
-  - **Daily shower guarantee**: tracks functional `Shower` buildings per asteroid via `Shower.OnSpawn` and guarantees `1` staggered `Hygene` block per Duplicant per cycle (capped at concurrent functional shower count).
-  - **Double Bedroom roommate sync**: scans `Components.NormalBeds` on the asteroid, resolves real owners via `MinionAssignablesProxy.GetTargetGameObject()`, pairs compatible unlocked roommates per Double Bedroom, and honors the per-world toggle:
-    - **`优先保士气`**: pulls a roommate (`< 75%` stamina) into `Sleep` when the partner is sleeping and either needs a buff refresh;
-    - **`优先保排班`**: only syncs when `< 40%` stamina and doing so won't vacate the roommate's primary role.
-  - **Priority-weighted role staggering**: classifies each Duplicant's primary role using `ChoreConsumer.GetPersonalPriority * 100 + attribute + interest(2)` (aligning with the Priorities panel) and keeps at least `1` member working during preventive breaks for roles with `>= 2` Duplicants.
-- **Compact native Schedule UI**:
-  - Injects `弹性工作制：开/关` and `双人：优先保士气/优先保排班` buttons in the top-right header of `ScheduleScreen`.
-  - When enabled on the active asteroid, blocks manual edits and displays one compact read-only native **`ScheduleScreenEntry`** card per managed Duplicant inside the native scroll container: embedded transparent `CrewPortrait` + name/role in the dark header, live stats (`体% 食千卡 压% 膀%`), paired roommate, current decision reason, and all 24 native `ScheduleBlockButton`s with the live `TimeOfDayPositioner` needle (today full brightness with reason tooltip, yesterday dimmed, unrecorded neutral).
+- **Scope & toggles**: controlled independently per asteroid via top-right buttons on `ScheduleScreen` (`弹性工作制：开/关` and `双人：优先保士气/优先保排班`). Existing vanilla schedules are preserved untouched and resume immediately when toggled off. Bionic Duplicants stay on vanilla schedules.
+- **Hourly decision rules**:
+  - **Sleep / break hysteresis**: once asleep, stays asleep until stamina **`>= 95%`** (interrupted only at `< 500 kcal` or bladder `>= 98%`); consecutive `Recreation` exits early once calories `>= 2,200 kcal`, bladder `< 40%`, and stress `< 60%`.
+  - **Critical needs** (bypass role staggering): stamina `< 20%` → `Sleep`; calories `< 1,300 kcal` → `Recreation`; bladder **`>= 80%`** (or **`>= 60%`** when bladder gain exceeds `1.05×` vanilla rate, e.g. Food Poisoning / Small Bladder) → `Recreation`; stress **`>= 60%`** → `Recreation`.
+  - **Daily showers**: guarantees `1` staggered `Hygene` block per Duplicant per cycle (concurrency capped by functional `Shower` count on the asteroid).
+  - **Double Bedroom sync**: automatically detects room bed assignments and pairs compatible roommates. **`优先保士气`** pulls a roommate (`< 75%` stamina) to sleep when either needs a buff refresh; **`优先保排班`** only syncs at `< 40%` stamina without vacating the roommate's primary role.
+  - **Role staggering**: weights personal priority alongside attributes and interests (matching the Priorities panel) and keeps at least `1` member on duty during preventive breaks for roles with `>= 2` Duplicants.
+- **UI & notes**: while enabled on the active asteroid, manual schedule edits are locked and `ScheduleScreen` displays compact read-only cards with portrait, primary role, live stats (`体% 食千卡 压% 膀%`), assigned roommate, current decision reason, and 24-hour color-coded history (today bright with reason tooltips, yesterday dimmed). Downtime Morale bonuses (`+1..+5`) continue to accumulate normally.
+
+![Flex Schedule Native UI](docs/images/flex_schedule.png)
+
+### Reworked Mourning (Corpse LOS & Rest-Time Contagion)
+
+Replaces colony-wide automatic `Mourning` with line-of-sight discovery and rest-time social spread (`MourningReworkPatch.cs`):
+
+- **Corpse discovery**: every living, awake Duplicant/Bionic checks visible dead corpses on the same asteroid upon moving cells (and immediately when a nearby Duplicant dies or a corpse is carried past). Sight range is **`< 32` tiles** Euclidean distance with unobstructed `Grid.VisibilityTest` (transparent tiles such as glass/mesh/airflow allow sight; opaque solid tiles block it).
+- **Rest-time contagion**: a Duplicant actively mourning a corpse (from seeing it or hearing about it) spreads Mourning for that corpse to other living, awake Duplicants in the **same enclosed room** during the mourner's **`Recreation` (`休息`)** schedule block (ignored during Red Alert). Active spread ends once the `Mourning` effect expires or completes at a grave.
+- **Once per corpse**: each Duplicant records mourned corpse IDs persistently across saves, so the same corpse triggers `Mourning` at most once per Duplicant.
+- **Reactions**:
+  - Seeing a corpse plays **`Shock` → `Cringe`** (`anim_react_shock_kanim` → `anim_cringe_kanim`) with `目睹尸骸`.
+  - Hearing the news plays **`Disappointed`** (`anim_disappointed_kanim`) with `听说死讯`.
+  - Reactions halt movement for the duration of the animation and sync `PopFX` to the first animation frame (deferred while in Transit Tubes, sleeping, falling, peeing, vomiting, or other uninterruptible states).
+- **Notes**: viewers inside Transit Tubes do not trigger Mourning until exit. Buried corpses in graves or containers are hidden, while corpses carried on a Duplicant's shoulder remain visible. Player-targeted attack victims (`MinionHostileMarker`) remain exempt. Multiple simultaneous discoveries merge into one `Mourning` buff (duration refreshed, all corpse IDs recorded) and a single reaction.
+
+<p align="center">
+  <img src="docs/images/mourning_blocked_by_tile.png" alt="Solid tile blocking line-of-sight prevents Mourning" width="32%" />
+  &nbsp;
+  <img src="docs/images/mourning_saw_corpse.png" alt="Direct corpse sighting triggering Shock to Cringe reaction and Mourning" width="32%" />
+  &nbsp;
+  <img src="docs/images/mourning_heard_news.png" alt="Rest-time room contagion triggering Disappointed reaction and Mourning" width="32%" />
+  <br /><sub>Left: blocked by solid tile (no Mourning) &nbsp;|&nbsp; Center: direct sighting (<code>Shock → Cringe</code>) &nbsp;|&nbsp; Right: rest-time room contagion (<code>Disappointed</code>)</sub>
+</p>
+
+### Accurate Hit-Point Death Causes
+
+Tracks actual HP damage sources so death reports match what killed the Duplicant (`DeathCauseFixPatch.cs`):
+
+- **Mapped causes**:
+  - Scalding → **`Overheating`**
+  - Frostbite → **`Frozen`**
+  - Radbolt impact → **`HitByHighEnergyParticle`**
+  - Comet strike → **`Explosion`**
+  - Combat (`Hit.DeliverHit`) → **`Slain` / `Combat`**
+  - Other / unknown HP depletion → **`Generic`**
+- **Notes**: the last recorded damage cause persists across incapacitation save/load and clears on recovery (`Health.OnRecover`). Applies to both direct kills (`canBeIncapacitated = false`) and bleed-out deaths from incapacitation.
 
 ---
 
@@ -722,7 +746,7 @@ Toggleable in **Main Menu → Mods → `Oni-Utils` → 选项** (`本地调试�
   - Live game & algorithms: `/game/worlds`, `/game/dupes`, `/game/chores`, `/smart-priority/state` (incl. `activeShortages`)
   - Routing telemetry & live tuning: `/routing/state`, `/routing/params` (`GET`/`POST`), `/routing/decisions`, `/routing/recall-debug`, `/routing/reset-stats`
   - Dynamic hot-patching: `/hotpatch/list`, `/hotpatch/load`, `/hotpatch/reload`, `/hotpatch/unload`
-- **In-memory Harmony hot-patch loader** (`IOniUtilsHotPatch`): loads `.dll` (+ `.pdb`) bytes from memory (zero file locks) with per-module Harmony IDs (`com.oniutils.hotpatch.<moduleId>`), custom debug routes, `Update`/`Sim200ms`/`Sim1000ms` hooks, cross-reload KV state, and atomic rollback on failure (logging via `Debug.LogWarning` so Klei's `KCrashReporter` is never triggered).
+- **In-memory Harmony hot-patch loader** (`IOniUtilsHotPatch`): loads `.dll` (+ `.pdb`) bytes from memory with per-module Harmony IDs, custom debug routes, `Update`/`Sim200ms`/`Sim1000ms` hooks, cross-reload KV state, and atomic rollback on failure.
 - **CLI helpers**: `tools/inspect_routing.py` (live routing telemetry snapshot) and `tools/test_debug_bridge.py` (end-to-end automated verification against `tools/hotpatch_test/`).
 
 ---
@@ -822,6 +846,8 @@ Oni-Utils/
 ├── DoubleBedroomPatch.cs             # Double Bedroom room type, compatible co-sleep Morale & inverted stamina recovery
 ├── FlexScheduleManager.cs            # Per-world Flex Schedule solver, ChoreConsumerState & RecreationTimeMonitor hooks
 ├── FlexScheduleUI.cs                 # ScheduleScreen toggles, edit lock & compact native ScheduleScreenEntry cards
+├── MourningReworkPatch.cs            # Corpse LOS Mourning discovery, rest-time room contagion & per-corpse dedup
+├── DeathCauseFixPatch.cs             # Accurate Hit-Point death cause tracking & resolution
 ├── tools/
 │   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
 │   ├── generate_germfilter_kanim.py  # Cutouts & BILD/ANIM generator for oniutils_germfilter (body/place/ui)

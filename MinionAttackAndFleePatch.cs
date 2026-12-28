@@ -640,12 +640,9 @@ namespace OniUtils
     {
         public static bool Prefix(MinionModifiers __instance)
         {
-            if (__instance != null && MinionHostileMarker.ShouldSuppressMourning(__instance.gameObject))
-            {
-                Debug.Log($"[Oni-Utils] Suppressing Mourning buff for player-targeted duplicant: {__instance.name}");
-                return false;
-            }
-            return true;
+            // Mourning is reworked in MourningReworkPatch.cs (line-of-sight corpse discovery + rest-time room contagion).
+            // Never broadcast vanilla colony-wide Mourning on death.
+            return false;
         }
     }
 }
