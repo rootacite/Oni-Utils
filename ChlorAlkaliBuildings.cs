@@ -16,9 +16,11 @@ namespace OniUtils
     ///          - SO2  + Water  -> SulfurousAcid
     ///          - O2   + H2SO3  -> SulfuricAcid
     ///          - Cl2  + Water  -> ChlorineWater (18% relaxed solubility)
-    ///          - Cl2  + H2SO3  -> HydrochloricAcid + SO2(g) + O2(g) (2 Cl2 + 2 H2SO3 -> 4 HCl + 2 SO2 + O2)
+    ///          - Cl2  + H2SO3  -> LiquidSulfurTrioxide + HCl(g) (Cl2 + H2SO3 -> 2 HCl + SO3)
     ///          - Cl2  + NaOHaq -> Brine + BleachStone(s)
     ///          - HCl  + Water  -> HydrochloricAcid (20.2 wt% azeotrope)
+    ///          - HCl  + NaOHaq -> Brine
+    ///          - CO2  + NaOHaq -> SodiumCarbonateSolution (29.385 wt%)
     ///   2. Electrolyzer ("电解器"):
     ///        Retains Water electrolysis (O2 + H2) AND accepts 30% Brine (H2 + Cl2 + leaks NaOH(aq) at base).
     ///        Rejects SaltWater and all other liquids with vanilla wrong-element behavior.
@@ -41,10 +43,17 @@ namespace OniUtils
                 "• 二氧化硫 + 水 → 亚硫酸\n" +
                 "• 氧气 + 亚硫酸 → 硫酸\n" +
                 "• 氯气 + 水 → 氯水\n" +
-                "• 氯气 + 亚硫酸 → 液态氯化氢（高于 -85.1°C 会爆管汽化） + 二氧化硫 + 氧气\n" +
+                "• 氯气 + 亚硫酸 → 液态三氧化硫（超出 16.9~44.9°C 会凝固或汽化爆管） + 氯化氢\n" +
                 "• 氯气 + 氢氧化钠溶液 → 浓盐水 + 水 + 漂白石\n" +
                 "• 氯化氢 + 水 → 盐酸\n" +
-                "• 氯化氢 + 氢氧化钠溶液 → 浓盐水（放热）";
+                "• 氯化氢 + 氢氧化钠溶液 → 浓盐水（放热）\n" +
+                "• 二氧化碳 + 氢氧化钠溶液 → 碳酸钠溶液\n" +
+                "• 三氧化硫 + 水 → 硫酸\n" +
+                "• 二氧化硫 + 氢氧化钠溶液 → 水 + 亚硫酸钠\n" +
+                "• 三氧化硫 + 氢氧化钠溶液 → 水 + 硫酸钠\n" +
+                "• 二氧化硫 + 碳酸钠溶液 → 水 + 亚硫酸钠 + 二氧化碳\n" +
+                "• 三氧化硫 + 碳酸钠溶液 → 水 + 硫酸钠 + 二氧化碳\n" +
+                "• 氯化氢 + 碳酸钠溶液 → 浓盐水 + 二氧化碳";
 
             Strings.Add("STRINGS.BUILDINGS.PREFABS.CO2SCRUBBER.NAME", name);
             Strings.Add("STRINGS.BUILDINGS.PREFABS.CO2SCRUBBER.DESC", desc);
@@ -142,14 +151,13 @@ namespace OniUtils
                     LiquidIn = SimHashes.Water, LiquidInRate = 1.000f,
                     LiquidOut = ChlorAlkaliElements.ChlorineWaterHash, LiquidOutRate = 1.180f
                 },
-                // 5. 2 Cl2 + 2 H2SO3 -> 4 HCl(liquid) + 2 SO2 + O2 (flashes/bursts pipes above -85.05 °C natively)
+                // 5. Cl2 + H2SO3 -> 2 HCl(g) + SO3(l) (liquid SO3 bursts pipes outside 16.9~44.9 °C natively; HCl vents above)
                 new ScrubberRecipe
                 {
-                    GasIn = SimHashes.ChlorineGas, GasRate = 0.8639f,
+                    GasIn = SimHashes.ChlorineGas, GasRate = ChlorAlkaliReactions.Cl2PerH2SO3,
                     LiquidIn = SulfurChemistryElements.SulfurousAcidHash, LiquidInRate = 1.000f,
-                    LiquidOut = ChlorAlkaliElements.LiquidHydrogenChlorideHash, LiquidOutRate = 0.8884f,
-                    GasOut1 = SulfurChemistryElements.SulfurDioxideHash, GasOut1Rate = 0.7805f,
-                    GasOut2 = SimHashes.Oxygen, GasOut2Rate = 0.1950f
+                    LiquidOut = SulfurChemistryElements.LiquidSulfurTrioxideHash, LiquidOutRate = ChlorAlkaliReactions.SO3PerH2SO3Cl2,
+                    GasOut1 = ChlorAlkaliElements.HydrogenChlorideHash, GasOut1Rate = ChlorAlkaliReactions.HClPerH2SO3Cl2
                 },
                 // 6. Cl2 + 2 NaOH(25.26%) -> Brine(30%) + Water + BleachStone (Cl-capped to 0.5 * Cl2 consumed)
                 new ScrubberRecipe
@@ -173,6 +181,62 @@ namespace OniUtils
                     GasIn = ChlorAlkaliElements.HydrogenChlorideHash, GasRate = 0.2303f,
                     LiquidIn = ChlorAlkaliElements.SodiumHydroxideSolutionHash, LiquidInRate = 1.000f,
                     LiquidOut = SimHashes.Brine, LiquidOutRate = 1.2303f
+                },
+                // 9. CO2 + 2 NaOH(25.26%) -> Na2CO3(29.385 wt%)
+                new ScrubberRecipe
+                {
+                    GasIn = SimHashes.CarbonDioxide, GasRate = CalciumCarbonateReactions.CO2PerNaOHAq,
+                    LiquidIn = ChlorAlkaliElements.SodiumHydroxideSolutionHash, LiquidInRate = 1.000f,
+                    LiquidOut = CalciumCarbonateElements.SodiumCarbonateSolutionHash, LiquidOutRate = 1.000f + CalciumCarbonateReactions.CO2PerNaOHAq
+                },
+                // 10. SO3(g) + H2O -> H2SO4
+                new ScrubberRecipe
+                {
+                    GasIn = SulfurChemistryElements.SulfurTrioxideHash, GasRate = 1.000f,
+                    LiquidIn = SimHashes.Water, LiquidInRate = SulfurChemistryReactions.WaterPerSO3,
+                    LiquidOut = SulfurChemistryElements.SulfuricAcidHash, LiquidOutRate = 1.000f + SulfurChemistryReactions.WaterPerSO3
+                },
+                // 11. SO2(g) + 2 NaOH(25.26%) -> Water + Na2SO3(s)
+                new ScrubberRecipe
+                {
+                    GasIn = SulfurChemistryElements.SulfurDioxideHash, GasRate = CalciumCarbonateReactions.SO2PerNaOHAq,
+                    LiquidIn = ChlorAlkaliElements.SodiumHydroxideSolutionHash, LiquidInRate = 1.000f,
+                    LiquidOut = SimHashes.Water, LiquidOutRate = CalciumCarbonateReactions.WaterOutPerNaOHAqSO2,
+                    SolidOut = ChlorAlkaliElements.SodiumSulfiteHash, SolidOutRate = CalciumCarbonateReactions.Na2SO3PerNaOHAqSO2
+                },
+                // 12. SO3(g) + 2 NaOH(25.26%) -> Water + Na2SO4(s)
+                new ScrubberRecipe
+                {
+                    GasIn = SulfurChemistryElements.SulfurTrioxideHash, GasRate = CalciumCarbonateReactions.SO3PerNaOHAq,
+                    LiquidIn = ChlorAlkaliElements.SodiumHydroxideSolutionHash, LiquidInRate = 1.000f,
+                    LiquidOut = SimHashes.Water, LiquidOutRate = CalciumCarbonateReactions.WaterOutPerNaOHAqSO3,
+                    SolidOut = ChlorAlkaliElements.SodiumSulfateHash, SolidOutRate = CalciumCarbonateReactions.Na2SO4PerNaOHAqSO3
+                },
+                // 13. SO2(g) + Na2CO3(29.385%) -> Water + Na2SO3(s) + CO2(g)
+                new ScrubberRecipe
+                {
+                    GasIn = SulfurChemistryElements.SulfurDioxideHash, GasRate = CalciumCarbonateReactions.SO2PerNa2CO3Aq,
+                    LiquidIn = CalciumCarbonateElements.SodiumCarbonateSolutionHash, LiquidInRate = 1.000f,
+                    LiquidOut = SimHashes.Water, LiquidOutRate = CalciumCarbonateReactions.WaterOutPerNa2CO3AqSO2,
+                    SolidOut = ChlorAlkaliElements.SodiumSulfiteHash, SolidOutRate = CalciumCarbonateReactions.Na2SO3PerNa2CO3AqSO2,
+                    GasOut1 = SimHashes.CarbonDioxide, GasOut1Rate = CalciumCarbonateReactions.CO2PerNa2CO3AqSO2
+                },
+                // 14. SO3(g) + Na2CO3(29.385%) -> Water + Na2SO4(s) + CO2(g)
+                new ScrubberRecipe
+                {
+                    GasIn = SulfurChemistryElements.SulfurTrioxideHash, GasRate = CalciumCarbonateReactions.SO3PerNa2CO3Aq,
+                    LiquidIn = CalciumCarbonateElements.SodiumCarbonateSolutionHash, LiquidInRate = 1.000f,
+                    LiquidOut = SimHashes.Water, LiquidOutRate = CalciumCarbonateReactions.WaterOutPerNa2CO3AqSO3,
+                    SolidOut = ChlorAlkaliElements.SodiumSulfateHash, SolidOutRate = CalciumCarbonateReactions.Na2SO4PerNa2CO3AqSO3,
+                    GasOut1 = SimHashes.CarbonDioxide, GasOut1Rate = CalciumCarbonateReactions.CO2PerNa2CO3AqSO3
+                },
+                // 15. 2 HCl(g) + Na2CO3(29.385%) -> Brine(30%) + CO2(g)
+                new ScrubberRecipe
+                {
+                    GasIn = ChlorAlkaliElements.HydrogenChlorideHash, GasRate = CalciumCarbonateReactions.HClGasPerNa2CO3Aq,
+                    LiquidIn = CalciumCarbonateElements.SodiumCarbonateSolutionHash, LiquidInRate = 1.000f,
+                    LiquidOut = SimHashes.Brine, LiquidOutRate = CalciumCarbonateReactions.BrineOutPerNa2CO3AqHCl,
+                    GasOut1 = SimHashes.CarbonDioxide, GasOut1Rate = CalciumCarbonateReactions.CO2PerNa2CO3AqHCl
                 }
             };
             return recipes;
@@ -218,7 +282,7 @@ namespace OniUtils
                 return;
             }
 
-            if (!SulfurChemistryElements.EnsureIndices() || !ChlorAlkaliElements.EnsureIndices())
+            if (!SulfurChemistryElements.EnsureIndices() || !ChlorAlkaliElements.EnsureIndices() || !CalciumCarbonateElements.EnsureIndices())
             {
                 operational.SetActive(false);
                 return;
@@ -349,9 +413,12 @@ namespace OniUtils
         [MyCmpGet] private Storage storage = null;
         [MyCmpGet] private Operational operational = null;
         [MyCmpGet] private Electrolyzer electrolyzer = null;
+        [MyCmpGet] private ConduitConsumer conduitConsumer = null;
+        [MyCmpGet] private KSelectable selectable = null;
 
         private const float OutputTempK = 343.15f; // 70 °C (vanilla Electrolyzer)
         private const float RateKgPerSec = 1.0f;
+        private const float EmptyGraceSec = 0.6f;
 
         // 30% Brine electrolysis: 2 NaCl + 2 H2O -> 2 NaOH + H2 + Cl2
         // Per 1000 g Brine (300 g NaCl + 700 g H2O):
@@ -360,23 +427,54 @@ namespace OniUtils
         private const float BrineCl2Frac = 0.18199f;
         private const float BrineNaOHAqFrac = 0.81284f;
 
+        private bool isOverpressured;
+        private float emptyTimer;
+        private float stallWarnTimer;
+        private bool loggedStallWarning;
+        private System.Func<int, bool> overPressureFn;
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            overPressureFn = c => Grid.Mass[c] > (electrolyzer != null ? electrolyzer.maxMass : 1.8f);
+        }
+
+        protected override void OnCleanUp()
+        {
+            SetOverpressured(false);
+            base.OnCleanUp();
+        }
+
         public void Sim200ms(float dt)
         {
             if (storage == null || operational == null || electrolyzer == null || !operational.IsOperational)
             {
+                SetOverpressured(false);
+                emptyTimer = 0f;
+                stallWarnTimer = 0f;
                 operational?.SetActive(false);
                 return;
             }
-            if (!SulfurChemistryElements.EnsureIndices() || !ChlorAlkaliElements.EnsureIndices())
+            if (!SulfurChemistryElements.EnsureIndices() || !ChlorAlkaliElements.EnsureIndices() || !CalciumCarbonateElements.EnsureIndices())
             {
+                SetOverpressured(false);
                 operational.SetActive(false);
                 return;
             }
 
             int baseCell = Grid.PosToCell(transform.GetPosition());
             int emitCell = Grid.OffsetCell(baseCell, electrolyzer.emissionOffset);
-            if (!Grid.IsValidCell(emitCell) || Grid.Mass[emitCell] > electrolyzer.maxMass)
+            if (overPressureFn == null)
             {
+                overPressureFn = c => Grid.Mass[c] > (electrolyzer != null ? electrolyzer.maxMass : 1.8f);
+            }
+            // Match vanilla Electrolyzer.RoomForPressure exactly (stop_at_liquid: true enables standard Hydra SPOMs).
+            bool blocked = !Grid.IsValidCell(emitCell)
+                || FloodFill.Any(overPressureFn, emitCell, new FloodFill.MaxDepth(3), stop_at_solid: true, stop_at_liquid: true);
+            SetOverpressured(blocked);
+            if (blocked)
+            {
+                emptyTimer = 0f;
                 operational.SetActive(false);
                 return;
             }
@@ -396,9 +494,36 @@ namespace OniUtils
 
             if (liq == null)
             {
+                if (storage.MassStored() >= 1.9f && !loggedStallWarning)
+                {
+                    stallWarnTimer += dt;
+                    if (stallWarnTimer >= 3f)
+                    {
+                        loggedStallWarning = true;
+                        string contents = storage.items.Count > 0 && storage.items[0] != null
+                            ? storage.items[0].name + ":" + (storage.items[0].GetComponent<PrimaryElement>()?.Mass ?? 0f)
+                            : "empty";
+                        Debug.LogWarning($"[Oni-Utils] DualElectrolyzer stalled with full storage ({storage.MassStored():F2} kg, first={contents}, emitMass={(Grid.IsValidCell(emitCell) ? Grid.Mass[emitCell] : -1f):F2}).");
+                    }
+                }
+                else
+                {
+                    stallWarnTimer = 0f;
+                }
+
+                // Avoid cutting the active animation on the brief refill gap between 1 s conduit ticks.
+                if (conduitConsumer != null && conduitConsumer.IsSatisfied && emptyTimer < EmptyGraceSec)
+                {
+                    emptyTimer += dt;
+                    return;
+                }
                 operational.SetActive(false);
                 return;
             }
+
+            emptyTimer = 0f;
+            stallWarnTimer = 0f;
+            loggedStallWarning = false;
 
             float consume = Mathf.Min(liq.Mass, RateKgPerSec * dt);
             if (consume <= 0.0005f)
@@ -425,6 +550,16 @@ namespace OniUtils
 
             electrolyzer.UpdateMeter();
             operational.SetActive(true);
+        }
+
+        private void SetOverpressured(bool value)
+        {
+            if (isOverpressured == value) return;
+            isOverpressured = value;
+            if (selectable != null && Db.Get() != null && Db.Get().BuildingStatusItems != null)
+            {
+                selectable.ToggleStatusItem(Db.Get().BuildingStatusItems.PressureOk, value);
+            }
         }
     }
 
@@ -521,6 +656,19 @@ namespace OniUtils
             }
 
             go.AddOrGet<DualElectrolyzerController>();
+        }
+    }
+
+    // Prevent vanilla Electrolyzer.States from fighting DualElectrolyzerController over SetActive and PressureOk
+    // (since ElementConverter is emptied and disabled). Keeps storage meter updates intact.
+    [HarmonyPatch(typeof(Electrolyzer.States), nameof(Electrolyzer.States.InitializeStates))]
+    public static class Electrolyzer_States_InitializeStates_Dual_Patch
+    {
+        public static bool Prefix(Electrolyzer.States __instance, out StateMachine.BaseState default_state)
+        {
+            default_state = __instance.root;
+            __instance.root.EventHandler(GameHashes.OnStorageChange, smi => smi.master.UpdateMeter());
+            return false;
         }
     }
 

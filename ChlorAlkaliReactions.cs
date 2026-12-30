@@ -49,11 +49,11 @@ namespace OniUtils
         // 2 Na2SO3 + O2 -> 2 Na2SO4
         public const float O2PerNa2SO3 = SulfurChemistryElements.MolarMassO2 / (2f * ChlorAlkaliElements.MolarMassNa2SO3); // ~0.12694
 
-        // 2 Cl2 + 2 H2SO3 -> 4 HCl(liquid) + 2 SO2 + O2 (exact mass & atom balance; flashes to HCl gas above -85.05 °C)
+        // Cl2 + H2SO3 -> 2 HCl(g) + SO3(l) (exact mass & atom balance; liquid SO3 bursts pipes outside 16.9~44.9 °C)
         public const float Cl2PerH2SO3 = ChlorAlkaliElements.MolarMassCl2 / SulfurChemistryElements.MolarMassH2SO3;        // ~0.86387
         public const float H2SO3PerCl2 = 1f / Cl2PerH2SO3;                                                                  // ~1.15758
-        public const float LiquidHClPerH2SO3Cl2 = (2f * ChlorAlkaliElements.MolarMassHCl) / SulfurChemistryElements.MolarMassH2SO3; // ~0.88843
-        public const float SO2PerH2SO3Cl2 = SulfurChemistryElements.MolarMassSO2 / SulfurChemistryElements.MolarMassH2SO3;  // ~0.78051
+        public const float SO3PerH2SO3Cl2 = SulfurChemistryElements.MolarMassSO3 / SulfurChemistryElements.MolarMassH2SO3;  // ~0.97544
+        public const float HClPerH2SO3Cl2 = (2f * ChlorAlkaliElements.MolarMassHCl) / SulfurChemistryElements.MolarMassH2SO3; // ~0.88843
 
         // Cl2 + 2 NaOH(25.26%) -> Brine(30% NaCl) + Water + BleachStone(Cl-capped to 0.5 * Cl2 consumed)
         public const float Cl2PerNaOHAq = (0.5f * ChlorAlkaliElements.NaOHSolutionMassFrac / ChlorAlkaliElements.MolarMassNaOH)
@@ -200,7 +200,7 @@ namespace OniUtils
                             waterIdx, shcCl2, Cl2PerWater, WaterPerCl2,
                             ChlorAlkaliElements.ChlorineWaterHash, SimHashes.ChlorineGas,
                             ChlorAlkaliElements.ChlorineWaterDecompTempK)
-                        && !TryReactCl2WithSulfurousAcid(cell, cx, cy, width, height, mass, temp, h2so3Idx, vacIdx)
+                        && !TryReactCl2WithSulfurousAcid(cell, cx, cy, width, height, mass, temp, h2so3Idx, hclGasIdx, vacIdx)
                         && !TryReactCl2WithNaOHSolution(cell, cx, cy, width, height, mass, temp, naohAqIdx))
                     {
                         continue;
@@ -472,7 +472,7 @@ namespace OniUtils
 
         private static bool TryReactCl2WithSulfurousAcid(
             int gasCell, int cx, int cy, int width, int height,
-            float gasMass, float gasTemp, ushort h2so3Idx, ushort vacIdx)
+            float gasMass, float gasTemp, ushort h2so3Idx, ushort hclGasIdx, ushort vacIdx)
         {
             for (int d = 0; d < 4; d++)
             {
@@ -492,51 +492,42 @@ namespace OniUtils
                 float usedGas = Mathf.Min(gasMass, needGas);
                 if (usedAcid < MinMassKg || usedGas < MinMassKg) continue;
 
-                // Emits pure LiquidHydrogenChloride (flashes to HCl gas above -85.05 °C natively via sim.dll).
-                float liquidHClMass = usedAcid * LiquidHClPerH2SO3Cl2;
-                float so2Mass = usedAcid * SO2PerH2SO3Cl2;
-                float o2Mass = (usedAcid + usedGas) - liquidHClMass - so2Mass;
+                // Cl2 + H2SO3 -> 2 HCl(g) + SO3(l); sim.dll natively freezes/boils SO3 outside 16.9~44.9 °C.
+                float so3Mass = usedAcid * SO3PerH2SO3Cl2;
+                float hclMass = (usedAcid + usedGas) - so3Mass;
                 float outTemp = SulfurChemistryReactions.CalculateMixedTemperature(usedAcid, shcH2SO3, acidTemp, usedGas, shcCl2, gasTemp);
 
                 if (acidMass > needAcid + MinMassKg)
                 {
-                    SimMessages.ReplaceElement(acidCell, ChlorAlkaliElements.LiquidHydrogenChlorideHash, CellEventLogger.Instance.ReceiveElementChanged,
-                        liquidHClMass, outTemp, byte.MaxValue, 0);
+                    SimMessages.ReplaceElement(acidCell, SulfurChemistryElements.LiquidSulfurTrioxideHash, CellEventLogger.Instance.ReceiveElementChanged,
+                        so3Mass, outTemp, byte.MaxValue, 0);
                     DistributeExcessLiquid(acidCell, gasCell, width, height,
                         h2so3Idx, SulfurChemistryElements.SulfurousAcidHash, h2so3MaxMass,
                         acidMass - needAcid, acidTemp, byte.MaxValue, 0);
                 }
                 else if (gasMass > needGas + MinMassKg)
                 {
-                    SimMessages.ReplaceElement(acidCell, ChlorAlkaliElements.LiquidHydrogenChlorideHash, CellEventLogger.Instance.ReceiveElementChanged,
-                        liquidHClMass, outTemp, byte.MaxValue, 0);
+                    SimMessages.ReplaceElement(acidCell, SulfurChemistryElements.LiquidSulfurTrioxideHash, CellEventLogger.Instance.ReceiveElementChanged,
+                        so3Mass, outTemp, byte.MaxValue, 0);
                     SimMessages.ReplaceElement(gasCell, SimHashes.ChlorineGas, CellEventLogger.Instance.ReceiveElementChanged,
                         gasMass - needGas, gasTemp, byte.MaxValue, 0);
                 }
                 else
                 {
-                    SimMessages.ReplaceElement(acidCell, ChlorAlkaliElements.LiquidHydrogenChlorideHash, CellEventLogger.Instance.ReceiveElementChanged,
-                        liquidHClMass, outTemp, byte.MaxValue, 0);
+                    SimMessages.ReplaceElement(acidCell, SulfurChemistryElements.LiquidSulfurTrioxideHash, CellEventLogger.Instance.ReceiveElementChanged,
+                        so3Mass, outTemp, byte.MaxValue, 0);
                     SimMessages.ReplaceElement(gasCell, SimHashes.Vacuum, CellEventLogger.Instance.ReceiveElementChanged,
                         0f, 0f, byte.MaxValue, 0);
                 }
 
-                int so2Target = FindGasEmissionTarget(acidCell, nx, ny, width, height, vacIdx, SulfurChemistryElements.SulfurDioxideIdx);
-                if (so2Target == -1) so2Target = gasCell;
-                int o2Target = FindGasEmissionTarget(acidCell, nx, ny, width, height, vacIdx, SulfurChemistryElements.OxygenIdx);
-                if (o2Target == -1 || o2Target == so2Target) o2Target = gasCell;
+                int hclTarget = FindGasEmissionTarget(acidCell, nx, ny, width, height, vacIdx, hclGasIdx);
+                if (hclTarget == -1) hclTarget = gasCell;
 
-                if (so2Mass > MinMassKg)
+                if (hclMass > MinMassKg)
                 {
-                    SimMessages.AddRemoveSubstance(so2Target, SulfurChemistryElements.SulfurDioxideHash, CellEventLogger.Instance.ExhaustSimUpdate,
-                        so2Mass, outTemp, byte.MaxValue, 0);
-                    ChemistryTickLock.LockCell(so2Target);
-                }
-                if (o2Mass > MinMassKg)
-                {
-                    SimMessages.AddRemoveSubstance(o2Target, SimHashes.Oxygen, CellEventLogger.Instance.ExhaustSimUpdate,
-                        o2Mass, outTemp, byte.MaxValue, 0);
-                    ChemistryTickLock.LockCell(o2Target);
+                    SimMessages.AddRemoveSubstance(hclTarget, ChlorAlkaliElements.HydrogenChlorideHash, CellEventLogger.Instance.ExhaustSimUpdate,
+                        hclMass, outTemp, byte.MaxValue, 0);
+                    ChemistryTickLock.LockCell(hclTarget);
                 }
 
                 ChemistryTickLock.LockCell(gasCell);

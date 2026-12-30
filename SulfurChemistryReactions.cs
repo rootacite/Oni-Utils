@@ -9,7 +9,9 @@ namespace OniUtils
     ///   1. SO2(g) + H2O(l) -> H2SO3(l)        when mixed temp &lt; 100 °C (373.15 K)
     ///   2. H2SO3(l) -> H2O(g) + SO2(g)        when temp &gt;= 100 °C (373.15 K)
     ///   3. 2 H2SO3(l) + O2(g) -> 2 H2SO4(l)   on adjacent contact
-    ///   4. 2 H2SO4(l) -> 2 SO2(g) + 2 H2O(g) + O2(g)  when temp &gt;= 600 °C (873.15 K) and space allows
+    ///   4. H2SO4(l) -> SO3(g) + H2O(g)        when temp &gt;= 600 °C (873.15 K) and space allows
+    ///   5. SO3(g/l/s, tiles, debris &amp; bottles) + H2O(l) -> H2SO4(l) + heat
+    ///      (real ΔH; skipped if resulting sulfuric acid would exceed 600 °C)
     ///
     /// Also provides stoichiometric helpers shared by submerged Gas Vent absorption.
     /// </summary>
@@ -27,10 +29,21 @@ namespace OniUtils
         public const float O2PerH2SO3 = SulfurChemistryElements.MolarMassO2 / H2SO3MassCoeff;                               // ~0.19493
         public const float H2SO3PerO2 = H2SO3MassCoeff / SulfurChemistryElements.MolarMassO2;                               // ~5.13012
 
-        // 2 H2SO4 -> 2 SO2 + 2 H2O(steam) + O2
-        public const float H2SO4DecompSO2Frac = (2f * SulfurChemistryElements.MolarMassSO2) / H2SO4MassCoeff;               // ~0.65319
-        public const float H2SO4DecompSteamFrac = (2f * SulfurChemistryElements.MolarMassH2O) / H2SO4MassCoeff;             // ~0.18368
-        public const float H2SO4DecompO2Frac = SulfurChemistryElements.MolarMassO2 / H2SO4MassCoeff;                        // ~0.16313
+        // H2SO4 -> SO3(g) + H2O(steam)
+        public const float H2SO4DecompSO3Frac = SulfurChemistryElements.MolarMassSO3 / SulfurChemistryElements.MolarMassH2SO4;     // ~0.81632
+        public const float H2SO4DecompSteamFrac = SulfurChemistryElements.MolarMassH2O / SulfurChemistryElements.MolarMassH2SO4;   // ~0.18368
+
+        // SO3 + H2O(l) -> H2SO4(l)
+        public const float WaterPerSO3 = SulfurChemistryElements.MolarMassH2O / SulfurChemistryElements.MolarMassSO3;              // ~0.22501
+        public const float SO3PerWater = SulfurChemistryElements.MolarMassSO3 / SulfurChemistryElements.MolarMassH2O;              // ~4.44421
+
+        // Real hydration enthalpies (kJ/mol -> kDTU per kg SO3 reacted; 1 kJ == 1 kDTU in ONI)
+        // SO3(g) + H2O(l) -> H2SO4(l): -132.5 kJ/mol -> 1655 kDTU/kg
+        // SO3(l) + H2O(l) -> H2SO4(l):  -87.2 kJ/mol -> 1089 kDTU/kg
+        // SO3(s) + H2O(l) -> H2SO4(l):  -73.7 kJ/mol ->  921 kDTU/kg
+        public const float SO3HydrationHeatGasKDTUPerKg = 132.5f / (SulfurChemistryElements.MolarMassSO3 * 0.001f);
+        public const float SO3HydrationHeatLiquidKDTUPerKg = 87.2f / (SulfurChemistryElements.MolarMassSO3 * 0.001f);
+        public const float SO3HydrationHeatSolidKDTUPerKg = 73.7f / (SulfurChemistryElements.MolarMassSO3 * 0.001f);
 
         private const float MinReactMassKg = 0.0005f;
         private const float TickIntervalSec = 1.0f;
@@ -42,10 +55,14 @@ namespace OniUtils
 
         // Specific heat capacity & maxMass cache (avoid ElementLoader lookups inside tight loop)
         private static float shcSO2 = 0.622f;
+        private static float shcSO3Gas = 0.633f;
+        private static float shcSO3Liquid = 3.22f;
+        private static float shcSO3Solid = 1.20f;
         private static float shcWater = 4.179f;
         private static float waterMaxMass = 1000f;
         private static float shcH2SO3 = 1.40f;
         private static float h2so3MaxMass = 1000f;
+        private static float shcH2SO4 = 1.42f;
         private static float shcO2 = 1.005f;
         private static bool shcReady;
 
@@ -59,10 +76,17 @@ namespace OniUtils
         {
             if (shcReady) return;
             Element so2 = ElementLoader.FindElementByHash(SulfurChemistryElements.SulfurDioxideHash);
+            Element so3g = ElementLoader.FindElementByHash(SulfurChemistryElements.SulfurTrioxideHash);
+            Element so3l = ElementLoader.FindElementByHash(SulfurChemistryElements.LiquidSulfurTrioxideHash);
+            Element so3s = ElementLoader.FindElementByHash(SulfurChemistryElements.SolidSulfurTrioxideHash);
             Element water = ElementLoader.FindElementByHash(SimHashes.Water);
             Element h2so3 = ElementLoader.FindElementByHash(SulfurChemistryElements.SulfurousAcidHash);
+            Element h2so4 = ElementLoader.FindElementByHash(SulfurChemistryElements.SulfuricAcidHash);
             Element o2 = ElementLoader.FindElementByHash(SimHashes.Oxygen);
             if (so2 != null) shcSO2 = so2.specificHeatCapacity;
+            if (so3g != null) shcSO3Gas = so3g.specificHeatCapacity;
+            if (so3l != null) shcSO3Liquid = so3l.specificHeatCapacity;
+            if (so3s != null) shcSO3Solid = so3s.specificHeatCapacity;
             if (water != null)
             {
                 shcWater = water.specificHeatCapacity;
@@ -73,8 +97,65 @@ namespace OniUtils
                 shcH2SO3 = h2so3.specificHeatCapacity;
                 h2so3MaxMass = h2so3.maxMass;
             }
+            if (h2so4 != null) shcH2SO4 = h2so4.specificHeatCapacity;
             if (o2 != null) shcO2 = o2.specificHeatCapacity;
             shcReady = true;
+        }
+
+        public static bool GetSO3HydrationParams(SimHashes hash, out float shc, out float heatKDTUPerKg)
+        {
+            EnsureShc();
+            if (hash == SulfurChemistryElements.SulfurTrioxideHash)
+            {
+                shc = shcSO3Gas;
+                heatKDTUPerKg = SO3HydrationHeatGasKDTUPerKg;
+                return true;
+            }
+            if (hash == SulfurChemistryElements.LiquidSulfurTrioxideHash)
+            {
+                shc = shcSO3Liquid;
+                heatKDTUPerKg = SO3HydrationHeatLiquidKDTUPerKg;
+                return true;
+            }
+            if (hash == SulfurChemistryElements.SolidSulfurTrioxideHash)
+            {
+                shc = shcSO3Solid;
+                heatKDTUPerKg = SO3HydrationHeatSolidKDTUPerKg;
+                return true;
+            }
+            shc = 0f;
+            heatKDTUPerKg = 0f;
+            return false;
+        }
+
+        /// <summary>
+        /// Computes post-hydration temperature (including real ΔH).
+        /// When water is in excess, heat is shared with the remaining water in the same water cell;
+        /// when water is limiting, all heat enters the newly formed sulfuric acid.
+        /// Returns false if the resulting sulfuric acid would exceed 600 °C.
+        /// </summary>
+        public static bool TryComputeSO3HydrationTemp(
+            float usedSO3, float shcSO3, float so3Temp, float heatKDTUPerKg,
+            float usedWater, float remWater, float waterTemp,
+            out float outTempK)
+        {
+            EnsureShc();
+            float acidMass = usedSO3 + usedWater;
+            float qExo = usedSO3 * heatKDTUPerKg;
+            if (remWater > MinReactMassKg)
+            {
+                float totalWater = usedWater + remWater;
+                float baseMix = CalculateMixedTemperature(totalWater, shcWater, waterTemp, usedSO3, shcSO3, so3Temp);
+                float totalCap = acidMass * shcH2SO4 + remWater * shcWater;
+                outTempK = baseMix + qExo / Mathf.Max(0.001f, totalCap);
+            }
+            else
+            {
+                float baseMix = CalculateMixedTemperature(usedWater, shcWater, waterTemp, usedSO3, shcSO3, so3Temp);
+                float totalCap = acidMass * shcH2SO4;
+                outTempK = baseMix + qExo / Mathf.Max(0.001f, totalCap);
+            }
+            return outTempK <= SulfurChemistryElements.H2SO4DecompTempK;
         }
 
         public static float CalculateMixedTemperature(float m1, float shc1, float t1, float m2, float shc2, float t2)
@@ -121,6 +202,9 @@ namespace OniUtils
             ChemistryTickLock.EnsureFrame();
 
             ushort so2Idx = SulfurChemistryElements.SulfurDioxideIdx;
+            ushort so3Idx = SulfurChemistryElements.SulfurTrioxideIdx;
+            ushort lso3Idx = SulfurChemistryElements.LiquidSulfurTrioxideIdx;
+            ushort sso3Idx = SulfurChemistryElements.SolidSulfurTrioxideIdx;
             ushort h2so3Idx = SulfurChemistryElements.SulfurousAcidIdx;
             ushort h2so4Idx = SulfurChemistryElements.SulfuricAcidIdx;
             ushort waterIdx = SulfurChemistryElements.WaterIdx;
@@ -134,7 +218,7 @@ namespace OniUtils
             for (int cell = 0; cell < count; cell++)
             {
                 ushort idx = Grid.ElementIdx[cell];
-                if (idx != so2Idx && idx != h2so3Idx && idx != h2so4Idx)
+                if (idx != so2Idx && idx != so3Idx && idx != lso3Idx && idx != sso3Idx && idx != h2so3Idx && idx != h2so4Idx)
                 {
                     continue;
                 }
@@ -160,6 +244,29 @@ namespace OniUtils
                     }
                     TryReactSO2WithAdjacentWater(cell, cx, cy, width, height, mass, temp, waterIdx, so2Idx, h2so3Idx);
                 }
+                else if (idx == so3Idx || idx == lso3Idx || idx == sso3Idx)
+                {
+                    if (idx == so3Idx)
+                    {
+                        float availGas = ChemistryTickLock.GetAvailableGasMass(cell);
+                        if (availGas < MinReactMassKg || availGas < mass - MinReactMassKg)
+                        {
+                            continue;
+                        }
+                    }
+                    else if (idx == lso3Idx && ChemistryTickLock.HasPendingLiquid(cell))
+                    {
+                        continue;
+                    }
+                    SimHashes so3Hash = idx == so3Idx
+                        ? SulfurChemistryElements.SulfurTrioxideHash
+                        : (idx == lso3Idx ? SulfurChemistryElements.LiquidSulfurTrioxideHash : SulfurChemistryElements.SolidSulfurTrioxideHash);
+                    float shc = idx == so3Idx ? shcSO3Gas : (idx == lso3Idx ? shcSO3Liquid : shcSO3Solid);
+                    float heatPerKg = idx == so3Idx
+                        ? SO3HydrationHeatGasKDTUPerKg
+                        : (idx == lso3Idx ? SO3HydrationHeatLiquidKDTUPerKg : SO3HydrationHeatSolidKDTUPerKg);
+                    TryReactSO3WithAdjacentWater(cell, cx, cy, width, height, mass, temp, waterIdx, so3Hash, shc, heatPerKg);
+                }
                 else if (idx == h2so3Idx)
                 {
                     if (ChemistryTickLock.HasPendingLiquid(cell))
@@ -177,7 +284,7 @@ namespace OniUtils
                 }
                 else if (idx == h2so4Idx && temp >= SulfurChemistryElements.H2SO4DecompTempK)
                 {
-                    TryDecomposeH2SO4(cell, cx, cy, width, height, mass, temp, vacIdx, so2Idx, steamIdx, o2Idx);
+                    TryDecomposeH2SO4(cell, cx, cy, width, height, mass, temp, vacIdx, so3Idx, steamIdx);
                 }
             }
         }
@@ -305,6 +412,142 @@ namespace OniUtils
                 }
 
                 ChemistryTickLock.LockCell(so2Cell);
+                ChemistryTickLock.LockCell(waterCell);
+                return true;
+            }
+            return false;
+        }
+
+        private static bool TryReactSO3WithAdjacentWater(
+            int so3Cell, int cx, int cy, int width, int height,
+            float so3Mass, float so3Temp,
+            ushort waterIdx, SimHashes so3Hash, float shcSO3, float heatKDTUPerKg)
+        {
+            for (int d = 0; d < 4; d++)
+            {
+                int nx = cx + NeighborDX[d];
+                int ny = cy + NeighborDY[d];
+                if (nx < 0 || ny < 0 || nx >= width || ny >= height)
+                {
+                    continue;
+                }
+                int waterCell = ny * width + nx;
+                if (ChemistryTickLock.IsCellLocked(waterCell) || ChemistryTickLock.HasPendingLiquid(waterCell))
+                {
+                    continue;
+                }
+                if (Grid.ElementIdx[waterCell] != waterIdx || Grid.Mass[waterCell] < MinReactMassKg)
+                {
+                    continue;
+                }
+
+                float waterMass = Grid.Mass[waterCell];
+                float waterTemp = Grid.Temperature[waterCell];
+                float needWater = so3Mass * WaterPerSO3;
+                float needSO3 = waterMass * SO3PerWater;
+
+                float usedSO3 = Mathf.Min(so3Mass, needSO3);
+                float usedWater = Mathf.Min(waterMass, needWater);
+                float remWater = Mathf.Max(0f, waterMass - needWater);
+                if (usedSO3 < MinReactMassKg || usedWater < MinReactMassKg)
+                {
+                    continue;
+                }
+
+                if (!TryComputeSO3HydrationTemp(usedSO3, shcSO3, so3Temp, heatKDTUPerKg, usedWater, remWater, waterTemp, out float outTemp))
+                {
+                    continue;
+                }
+
+                byte diseaseIdx = Grid.DiseaseIdx[waterCell];
+                int diseaseCount = Grid.DiseaseCount[waterCell];
+
+                if (waterMass > needWater + MinReactMassKg)
+                {
+                    // Water excess: original water cell becomes SulfuricAcid.
+                    // Remaining water merges into OTHER adjacent Water cells first (carrying outTemp to conserve exotherm);
+                    // any unmerged remainder moves into the original SO3 cell (else SO3 cell becomes Vacuum).
+                    float acidMass = so3Mass + needWater;
+                    int acidDisease = Mathf.RoundToInt(diseaseCount * (needWater / waterMass));
+                    int remDiseaseTotal = diseaseCount - acidDisease;
+
+                    SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfuricAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
+                        acidMass, outTemp, acidDisease > 0 ? diseaseIdx : byte.MaxValue, acidDisease);
+
+                    float leftWater = remWater;
+                    int leftDisease = remDiseaseTotal;
+                    int wx = waterCell % width;
+                    int wy = waterCell / width;
+
+                    for (int nd = 0; nd < 4 && leftWater > MinReactMassKg; nd++)
+                    {
+                        int nnx = wx + NeighborDX[nd];
+                        int nny = wy + NeighborDY[nd];
+                        if (nnx < 0 || nny < 0 || nnx >= width || nny >= height)
+                        {
+                            continue;
+                        }
+                        int nCell = nny * width + nnx;
+                        if (nCell == waterCell || nCell == so3Cell || ChemistryTickLock.IsCellLocked(nCell) || Grid.Solid[nCell])
+                        {
+                            continue;
+                        }
+                        if (Grid.ElementIdx[nCell] != waterIdx)
+                        {
+                            continue;
+                        }
+
+                        float alreadyAdded = ChemistryTickLock.GetPendingLiquidAdd(nCell);
+                        float availCap = waterMaxMass - (Grid.Mass[nCell] + alreadyAdded);
+                        if (availCap <= MinReactMassKg)
+                        {
+                            continue;
+                        }
+
+                        float moveWater = Mathf.Min(leftWater, availCap);
+                        int moveDisease = leftDisease > 0 ? Mathf.RoundToInt(leftDisease * (moveWater / leftWater)) : 0;
+
+                        SimMessages.AddRemoveSubstance(nCell, SimHashes.Water, CellEventLogger.Instance.ExhaustSimUpdate,
+                            moveWater, outTemp, moveDisease > 0 ? diseaseIdx : byte.MaxValue, moveDisease);
+                        ChemistryTickLock.RecordPendingLiquidAdd(nCell, moveWater);
+
+                        leftWater -= moveWater;
+                        leftDisease -= moveDisease;
+                    }
+
+                    if (leftWater > MinReactMassKg)
+                    {
+                        SimMessages.ReplaceElement(so3Cell, SimHashes.Water, CellEventLogger.Instance.ReceiveElementChanged,
+                            leftWater, outTemp, leftDisease > 0 ? diseaseIdx : byte.MaxValue, leftDisease);
+                    }
+                    else
+                    {
+                        SimMessages.ReplaceElement(so3Cell, SimHashes.Vacuum, CellEventLogger.Instance.ReceiveElementChanged,
+                            0f, 0f, byte.MaxValue, 0);
+                    }
+                }
+                else if (so3Mass > needSO3 + MinReactMassKg)
+                {
+                    // SO3 excess: water cell becomes SulfuricAcid, SO3 cell retains remaining SO3.
+                    float acidMass = waterMass + needSO3;
+                    float remSO3 = so3Mass - needSO3;
+
+                    SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfuricAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
+                        acidMass, outTemp, diseaseCount > 0 ? diseaseIdx : byte.MaxValue, diseaseCount);
+                    SimMessages.ReplaceElement(so3Cell, so3Hash, CellEventLogger.Instance.ReceiveElementChanged,
+                        remSO3, so3Temp, byte.MaxValue, 0);
+                }
+                else
+                {
+                    // Exact match: water cell becomes SulfuricAcid, SO3 cell clears to Vacuum.
+                    float acidMass = waterMass + so3Mass;
+                    SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfuricAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
+                        acidMass, outTemp, diseaseCount > 0 ? diseaseIdx : byte.MaxValue, diseaseCount);
+                    SimMessages.ReplaceElement(so3Cell, SimHashes.Vacuum, CellEventLogger.Instance.ReceiveElementChanged,
+                        0f, 0f, byte.MaxValue, 0);
+                }
+
+                ChemistryTickLock.LockCell(so3Cell);
                 ChemistryTickLock.LockCell(waterCell);
                 return true;
             }
@@ -537,18 +780,12 @@ namespace OniUtils
         private static bool TryDecomposeH2SO4(
             int cell, int cx, int cy, int width, int height,
             float mass, float temp,
-            ushort vacIdx, ushort so2Idx, ushort steamIdx, ushort o2Idx)
+            ushort vacIdx, ushort so3Idx, ushort steamIdx)
         {
-            // Collect 3 distinct compatible cells: self is freed to hold one product;
-            // we need 2 other neighbor cells (Vacuum or matching gas for the other 2 products).
+            int so3Target = -1;
             int steamTarget = -1;
-            int o2Target = -1;
-            int so2Target = -1;
 
-            int vac1 = -1;
-            int vac2 = -1;
-            int vac3 = -1;
-
+            // Prefer vacuum or matching SO3 cell for SO3 output (order: up, left, right, down)
             for (int d = 0; d < 4; d++)
             {
                 int nx = cx + NeighborDX[d];
@@ -563,97 +800,220 @@ namespace OniUtils
                     continue;
                 }
                 ushort nIdx = Grid.ElementIdx[nCell];
-                if (nIdx == steamIdx && steamTarget == -1) steamTarget = nCell;
-                else if (nIdx == o2Idx && o2Target == -1) o2Target = nCell;
-                else if (nIdx == so2Idx && so2Target == -1) so2Target = nCell;
-                else if (nIdx == vacIdx)
+                if (nIdx == vacIdx || nIdx == so3Idx)
                 {
-                    if (vac1 == -1) vac1 = nCell;
-                    else if (vac2 == -1) vac2 = nCell;
-                    else if (vac3 == -1) vac3 = nCell;
+                    so3Target = nCell;
+                    steamTarget = cell;
+                    break;
+                }
+                if (nIdx == steamIdx && steamTarget == -1)
+                {
+                    steamTarget = nCell;
                 }
             }
 
-            // Fill missing slots from available vacuum neighbors, then from self.
-            int usedSelfFor = -1; // 0 = SO2, 1 = Steam, 2 = O2
-
-            int nextVac = 0;
-            int TakeVac()
+            if (so3Target == -1 && steamTarget != -1)
             {
-                if (nextVac == 0 && vac1 != -1) { nextVac = 1; return vac1; }
-                if (nextVac <= 1 && vac2 != -1) { nextVac = 2; return vac2; }
-                if (nextVac <= 2 && vac3 != -1) { nextVac = 3; return vac3; }
-                return -1;
+                so3Target = cell;
             }
 
-            if (so2Target == -1)
+            // Fallback: any adjacent gas cell so hot surface H2SO4 can still decompose without deleting mass
+            if (so3Target == -1)
             {
-                so2Target = TakeVac();
-                if (so2Target == -1 && usedSelfFor == -1) { so2Target = cell; usedSelfFor = 0; }
-            }
-            if (steamTarget == -1)
-            {
-                steamTarget = TakeVac();
-                if (steamTarget == -1 && usedSelfFor == -1) { steamTarget = cell; usedSelfFor = 1; }
-            }
-            if (o2Target == -1)
-            {
-                o2Target = TakeVac();
-                if (o2Target == -1 && usedSelfFor == -1) { o2Target = cell; usedSelfFor = 2; }
+                for (int d = 0; d < 4; d++)
+                {
+                    int nx = cx + NeighborDX[d];
+                    int ny = cy + NeighborDY[d];
+                    if (nx < 0 || ny < 0 || nx >= width || ny >= height)
+                    {
+                        continue;
+                    }
+                    int nCell = ny * width + nx;
+                    if (ChemistryTickLock.IsCellLocked(nCell) || Grid.Solid[nCell])
+                    {
+                        continue;
+                    }
+                    if (Grid.Element[nCell] != null && Grid.Element[nCell].IsGas)
+                    {
+                        so3Target = nCell;
+                        steamTarget = cell;
+                        break;
+                    }
+                }
             }
 
-            if (so2Target == -1 || steamTarget == -1 || o2Target == -1)
+            if (so3Target == -1 || steamTarget == -1)
             {
-                // Not enough space (vacuum or mergeable gas cells) around this cell.
                 return false;
             }
 
-            float so2Mass = mass * H2SO4DecompSO2Frac;
-            float steamMass = mass * H2SO4DecompSteamFrac;
-            float o2Mass = mass - so2Mass - steamMass;
+            float so3Mass = mass * H2SO4DecompSO3Frac;
+            float steamMass = mass - so3Mass;
 
-            if (usedSelfFor == -1)
-            {
-                SimMessages.ReplaceElement(cell, SimHashes.Vacuum, CellEventLogger.Instance.ReceiveElementChanged,
-                    0f, 0f, byte.MaxValue, 0);
-            }
-            else if (usedSelfFor == 0)
-            {
-                SimMessages.ReplaceElement(cell, SulfurChemistryElements.SulfurDioxideHash, CellEventLogger.Instance.ReceiveElementChanged,
-                    so2Mass, temp, byte.MaxValue, 0);
-            }
-            else if (usedSelfFor == 1)
+            if (steamTarget == cell)
             {
                 SimMessages.ReplaceElement(cell, SimHashes.Steam, CellEventLogger.Instance.ReceiveElementChanged,
                     steamMass, temp, byte.MaxValue, 0);
+                SimMessages.AddRemoveSubstance(so3Target, SulfurChemistryElements.SulfurTrioxideHash, CellEventLogger.Instance.ExhaustSimUpdate,
+                    so3Mass, temp, byte.MaxValue, 0);
             }
             else
             {
-                SimMessages.ReplaceElement(cell, SimHashes.Oxygen, CellEventLogger.Instance.ReceiveElementChanged,
-                    o2Mass, temp, byte.MaxValue, 0);
-            }
-
-            if (so2Target != cell)
-            {
-                SimMessages.AddRemoveSubstance(so2Target, SulfurChemistryElements.SulfurDioxideHash, CellEventLogger.Instance.ExhaustSimUpdate,
-                    so2Mass, temp, byte.MaxValue, 0);
-                ChemistryTickLock.LockCell(so2Target);
-            }
-            if (steamTarget != cell)
-            {
+                SimMessages.ReplaceElement(cell, SulfurChemistryElements.SulfurTrioxideHash, CellEventLogger.Instance.ReceiveElementChanged,
+                    so3Mass, temp, byte.MaxValue, 0);
                 SimMessages.AddRemoveSubstance(steamTarget, SimHashes.Steam, CellEventLogger.Instance.ExhaustSimUpdate,
                     steamMass, temp, byte.MaxValue, 0);
-                ChemistryTickLock.LockCell(steamTarget);
-            }
-            if (o2Target != cell)
-            {
-                SimMessages.AddRemoveSubstance(o2Target, SimHashes.Oxygen, CellEventLogger.Instance.ExhaustSimUpdate,
-                    o2Mass, temp, byte.MaxValue, 0);
-                ChemistryTickLock.LockCell(o2Target);
             }
 
             ChemistryTickLock.LockCell(cell);
+            ChemistryTickLock.LockCell(so3Target);
+            ChemistryTickLock.LockCell(steamTarget);
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Attached to SO3 solid debris chunks, liquid bottles, and gas canisters so all packaged forms
+    /// react exothermically with liquid Water in their own cell or 4-way adjacent cells.
+    /// </summary>
+    public class SulfurTrioxideAbsorptionMonitor : KMonoBehaviour, ISim1000ms
+    {
+        [MyCmpGet]
+        private PrimaryElement primaryElement = null;
+
+        [MyCmpGet]
+        private Pickupable pickupable = null;
+
+        private const float MaxAbsorbRateKgPerSec = 5f;
+        private const float MinMassKg = 0.0005f;
+
+        private static readonly int[] CheckDX = { 0, 0, 1, -1, 0 };
+        private static readonly int[] CheckDY = { 0, 1, 0, 0, -1 };
+
+        public void Sim1000ms(float dt)
+        {
+            if (primaryElement == null || primaryElement.Mass <= MinMassKg || !SulfurChemistryElements.EnsureIndices())
+            {
+                return;
+            }
+            if (pickupable != null && pickupable.storage != null)
+            {
+                return;
+            }
+            if (!SulfurChemistryReactions.GetSO3HydrationParams(primaryElement.ElementID, out float shcSO3, out float heatKDTUPerKg))
+            {
+                return;
+            }
+
+            int rootCell = Grid.PosToCell(transform.position);
+            if (!Grid.IsValidCell(rootCell))
+            {
+                return;
+            }
+
+            int width = Grid.WidthInCells;
+            int height = Grid.HeightInCells;
+            int rx = rootCell % width;
+            int ry = rootCell / width;
+            ushort waterIdx = SulfurChemistryElements.WaterIdx;
+
+            float maxReactSO3 = Mathf.Min(primaryElement.Mass, MaxAbsorbRateKgPerSec * dt);
+            float so3Temp = primaryElement.Temperature;
+
+            for (int d = 0; d < CheckDX.Length; d++)
+            {
+                int nx = rx + CheckDX[d];
+                int ny = ry + CheckDY[d];
+                if (nx < 0 || ny < 0 || nx >= width || ny >= height)
+                {
+                    continue;
+                }
+                int waterCell = ny * width + nx;
+                if (ChemistryTickLock.IsCellLocked(waterCell) || ChemistryTickLock.HasPendingLiquid(waterCell))
+                {
+                    continue;
+                }
+                if (Grid.ElementIdx[waterCell] != waterIdx || Grid.Mass[waterCell] < MinMassKg)
+                {
+                    continue;
+                }
+
+                float waterMass = Grid.Mass[waterCell];
+                float waterTemp = Grid.Temperature[waterCell];
+                float needSO3 = waterMass * SulfurChemistryReactions.SO3PerWater;
+                float usedSO3 = Mathf.Min(maxReactSO3, needSO3);
+                float usedWater = usedSO3 * SulfurChemistryReactions.WaterPerSO3;
+                float remWater = Mathf.Max(0f, waterMass - usedWater);
+                if (usedSO3 < MinMassKg || usedWater < MinMassKg)
+                {
+                    continue;
+                }
+
+                if (!SulfurChemistryReactions.TryComputeSO3HydrationTemp(
+                    usedSO3, shcSO3, so3Temp, heatKDTUPerKg, usedWater, remWater, waterTemp, out float outTemp))
+                {
+                    continue;
+                }
+
+                float acidMass = usedSO3 + usedWater;
+                byte dIdx = Grid.DiseaseIdx[waterCell];
+                int dCount = Grid.DiseaseCount[waterCell];
+
+                if (remWater > MinMassKg)
+                {
+                    int acidDisease = dCount > 0 ? Mathf.RoundToInt(dCount * (usedWater / waterMass)) : 0;
+                    int remDisease = dCount - acidDisease;
+
+                    SimMessages.ReplaceElement(waterCell, SimHashes.Water, CellEventLogger.Instance.ReceiveElementChanged,
+                        remWater, outTemp, remDisease > 0 ? dIdx : byte.MaxValue, remDisease);
+
+                    if (FallingWater.instance != null)
+                    {
+                        FallingWater.instance.AddParticle(waterCell, SulfurChemistryElements.SulfuricAcidIdx, acidMass, outTemp,
+                            acidDisease > 0 ? dIdx : byte.MaxValue, acidDisease, skip_sound: true);
+                    }
+                    else
+                    {
+                        SimMessages.AddRemoveSubstance(waterCell, SulfurChemistryElements.SulfuricAcidHash, CellEventLogger.Instance.ExhaustSimUpdate,
+                            acidMass, outTemp, acidDisease > 0 ? dIdx : byte.MaxValue, acidDisease);
+                    }
+                }
+                else
+                {
+                    SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfuricAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
+                        acidMass, outTemp, dCount > 0 ? dIdx : byte.MaxValue, dCount);
+                }
+
+                ChemistryTickLock.LockCell(waterCell);
+                primaryElement.Mass -= usedSO3;
+                if (primaryElement.Mass <= MinMassKg)
+                {
+                    Util.KDestroyGameObject(gameObject);
+                }
+                return;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(GeneratedOre), nameof(GeneratedOre.LoadGeneratedOre))]
+    public static class GeneratedOre_LoadGeneratedOre_SulfurTrioxide_Patch
+    {
+        public static void Postfix()
+        {
+            Tag[] tags =
+            {
+                SulfurChemistryElements.SulfurTrioxideTag,
+                SulfurChemistryElements.LiquidSulfurTrioxideTag,
+                SulfurChemistryElements.SolidSulfurTrioxideTag
+            };
+            for (int i = 0; i < tags.Length; i++)
+            {
+                GameObject prefab = Assets.GetPrefab(tags[i]);
+                if (prefab != null)
+                {
+                    prefab.AddOrGet<SulfurTrioxideAbsorptionMonitor>();
+                }
+            }
         }
     }
 

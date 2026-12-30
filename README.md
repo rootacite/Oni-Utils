@@ -27,6 +27,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 - [4. Logistics, Automation & Hauling QoL](#4-logistics-automation--hauling-qol)
   - [Flydo (FetchDrone) Errand Restrictions](#flydo-fetchdrone-errand-restrictions)
   - [Auto-Sweeper & Auto-Pickup/Drop Floor-Debris Pickup Restriction](#auto-sweeper--auto-pickupdrop-floor-debris-pickup-restriction)
+  - [Auto-Sweeper Liquid & Gas Bottle Hauling](#auto-sweeper-liquid--gas-bottle-hauling)
   - [Bulk Move-To Similar Items & Parallel Hauling](#bulk-move-to-similar-items--parallel-hauling)
 - [5. Visual, UI & Building QoL Tweaks](#5-visual-ui--building-qol-tweaks)
   - [Default Player Command Priority = 7](#default-player-command-priority--7)
@@ -35,7 +36,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Insulated Tile Material Tinting](#insulated-tile-material-tinting)
   - [Metal Refinery Graphite Recipe](#metal-refinery-graphite-recipe)
   - [Standalone Cluster Rocket Engines](#standalone-cluster-rocket-engines)
-  - [Deconstructable Duplicant & Bionic Corpses](#deconstructable-duplicant--bionic-corpses)
+  - [Deconstructable & Conveyable Duplicant / Bionic Corpses](#deconstructable--conveyable-duplicant--bionic-corpses)
   - [Attackable Duplicants & Bionics (Flee All + No Mourning)](#attackable-duplicants--bionics-flee-all--no-mourning)
   - [GeoTuner Overpressure Limit Scaling](#geotuner-overpressure-limit-scaling)
   - [Printing Pod Bias, Profession Targeting & Logic I/O](#printing-pod-bias-profession-targeting--logic-io)
@@ -55,7 +56,9 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Reworked Mourning (Corpse LOS & Rest-Time Contagion)](#reworked-mourning-corpse-los--rest-time-contagion)
   - [Accurate Hit-Point Death Causes](#accurate-hit-point-death-causes)
   - [Special Duplicant Traits & Skill Scrubber Reroll](#special-duplicant-traits--skill-scrubber-reroll)
-  - [Burner, Sulfur Chemistry & Chlor-Alkali Loop](#burner-sulfur-chemistry--chlor-alkali-loop)
+  - [Burner, Sulfur, Chlor-Alkali & Calcium Chemistry](#burner-sulfur-chlor-alkali--calcium-chemistry)
+  - [Distiller (`蒸馏器`) & Condenser (`冷凝器`)](#distiller-蒸馏器--condenser-冷凝器)
+  - [Gypsum Medical Cast (`石膏固定`)](#gypsum-medical-cast-石膏固定)
 - [6. Debug Tools & Live Hot-Patch Bridge](#6-debug-tools--live-hot-patch-bridge)
   - [Debug-Mode Farm Plot Plant Selector](#debug-mode-farm-plot-plant-selector)
   - [Debug-Mode Duplicant Sickness Panel](#debug-mode-duplicant-sickness-panel)
@@ -84,6 +87,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Routing** | Smart Chore Routing: continuous utility scoring, craft-chain reservations, empty-handed recall & local material pickup (toggleable in Mod Options) | `SmartChoreRouter.cs` |
 | **Logistics** | Flydo excluded from construction supply and priority `>= 7` errands | `FetchDroneBuildSupplyPatch.cs`, `FetchDroneMaxPriorityPatch.cs` |
 | **Logistics** | Side-screen toggle forbidding duplicants from picking up floor debris around Auto-Sweepers, Dispensers, Chutes & Sweepy Docks | `TransferArmNoMinionPickupPatch.cs` |
+| **Logistics** | Auto-Sweepers haul loose liquid/gas bottles and draw from Bottlers / Pitcher Pumps to supply Emptiers & fluid consumers (not conveyor rails) | `TransferArmBottleHaulingPatch.cs` |
 | **Logistics** | Bulk Move-To button for matching items with parallel multi-duplicant hauling | `BulkMoveSimilarPatch.cs` |
 | **QoL** | Default player command priority raised from `5` to `7` (`Enable/Disable` preserves `> 7`) | `DefaultPriorityPatch.cs` |
 | **QoL** | Removes the "too much liquid" cap on `MopTool` | `MopUnlimitedPatch.cs` |
@@ -91,7 +95,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Visuals** | Ceramic insulated tiles tinted sky blue; Insulation tiles tinted dark green | `InsulationTileTintPatch.cs` |
 | **Industry** | Metal Refinery recipe: `100 kg Refined Carbon -> 1 kg Graphite + 99 kg Coal` | `MetalRefineryGraphitePatch.cs` |
 | **Rocketry** | Spaced Out! cluster engines available in Rocketry menu & buildable without a LaunchPad | `RocketEngineBuildMenuPatch.cs` |
-| **QoL** | Dead Duplicant/Bionic corpses can be moved (`Move To`) and deconstructed (`[X]`) into `30 kg` Meat or `30 kg` Steel | `CorpseDeconstructablePatch.cs` |
+| **QoL** | Dead Duplicant/Bionic corpses can be moved (`Move To`), deconstructed (`[X]` → `30 kg` Meat/Steel), loaded onto rails (`1 unit/tile`), and processed in an unmanned `MilkPress` recipe (`30 kg` Meat) | `CorpseDeconstructablePatch.cs`, `CorpseConveyablePatch.cs` |
 | **QoL** | Living Duplicants/Bionics can be targeted with Attack (`[T]` / menu); victims flee all colonists, die directly, and do not trigger Mourning | `MinionAttackAndFleePatch.cs` |
 | **QoL** | GeoTuner scales target geyser overpressure limit (`maxPressure`) by the same percentage as its output boost | `GeoTunerOverpressurePatch.cs` |
 | **QoL** | Printing Pod bias selector (with optional Duplicant profession targeting, strict discovery, cycle-scaled rarity up to `75%`) & automation I/O | `PrintingPodBiasPatch.cs`, `TelepadLogicPatch.cs` |
@@ -111,7 +115,9 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Colony / Morale** | Reworked Mourning: event-driven `< 32`-tile LOS corpse discovery (`Shock → Cringe`), rest-time same-room contagion (`Disappointed`), once per `(Duplicant, corpse)` | `MourningReworkPatch.cs` |
 | **Bugfix** | Accurate Hit-Point Death Causes (`Overheating`, `Frozen`, `HitByHighEnergyParticle`, `Explosion`, `Combat`, `Generic`) | `DeathCauseFixPatch.cs` |
 | **Colony / Traits** | 11 isolated Special Duplicant Traits obtained via Skill Scrubber `改变特殊特性` mode (`2×` power & time, preserves skills) | `SpecialTraitsPatch.cs`, `ResetSkillsStationSpecialTraitPatch.cs` |
-| **Chemistry / Power** | Dual-fuel **Burner (`燃烧器`)**, **Aerosol Scrubber (`气溶器`)**, dual-input **Electrolyzer**, **Emulsifier** NaOH recipe, 17 real custom elements (sulfur & chlor-alkali loops), submerged vent absorption & acid/base hazards | `BurnerReworkPatch.cs`, `SulfurChemistryElements.cs`, `SulfurChemistryReactions.cs`, `SulfurChemistryHazards.cs`, `ChlorAlkaliElements.cs`, `ChlorAlkaliReactions.cs`, `ChlorAlkaliHazards.cs`, `ChlorAlkaliBuildings.cs` |
+| **Chemistry / Power** | Dual-fuel **Burner (`燃烧器`)**, **Aerosol Scrubber (`气溶器`, 15 recipes)**, dual-input **Electrolyzer**, dynamic-power **Kiln (`窑炉`)**, **Solid-Liquid Contactor (`固液接触器`)**, **37** custom elements, submerged vent absorption, `SO3` hydration, metal acid corrosion (`H2SO4`/`HCl` → `H2`) & corrosive hazards (`3×3` for `H2SO4`) | `BurnerReworkPatch.cs`, `SulfurChemistry*.cs`, `ChlorAlkali*.cs`, `CalciumCarbonate*.cs`, `AcidCorrosionPatch.cs` |
+| **Thermal / Refining** | Adjustable **Distiller (`蒸馏器`, `320–4096 W`)** & unpowered **Condenser (`冷凝器`)** with animated KAnims, lineart blueprints & direct Auto-Sweeper residue extraction | `DistillerBuilding.cs`, `CondenserBuilding.cs`, `tools/generate_distiller_kanim.py`, `tools/generate_condenser_kanim.py`, `anim/` |
+| **Medical** | **Gypsum Cast (`石膏固定`)**: injured Duplicants receive auto-delivered `5 kg Gypsum` for `+50%` HP recovery | `GypsumMedicalPatch.cs` |
 | **Debug / Dev** | Debug-mode docked UI on farm plots to plant, mature, or clear compatible crops | `DebugPlotPlantPanel.cs` |
 | **Debug / Dev** | Debug-mode docked UI on living Duplicants to toggle sicknesses, advance progress (`+0.25` cycle), or cure all | `DebugDupeSicknessPanel.cs` |
 | **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP debug bridge & in-memory Harmony hot-patch loader (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
@@ -378,6 +384,14 @@ Adds a native **`ICheckboxControl` SideScreen toggle** (`拾取限制` / "Forbid
 
 ![Auto-Sweeper Floor-Debris Pickup Restriction](docs/images/autosweeper_pickup_toggle.png)
 
+### Auto-Sweeper Liquid & Gas Bottle Hauling
+
+Enables **Auto-Sweepers (`SolidTransferArm`)** to automate liquid and gas bottle deliveries within their reachable range (`TransferArmBottleHaulingPatch.cs`):
+
+- **Supported sources**: loose liquid bottles and gas canisters on the floor, plus **Liquid Bottler (`LiquidBottler`)**, **Gas Bottler (`GasBottler`)**, and **Pitcher Pump (`LiquidPumpingStation`)**.
+- **Supported destinations**: **Bottle Emptier (`BottleEmptier`)**, **Canister Emptier (`BottleEmptierGas`)**, **Bottle Drainer (`BottleEmptierConduitLiquid`)**, **Canister Drainer (`BottleEmptierConduitGas`)**, and bottled-fluid consumers (e.g., `MicrobeMusher`, `ResearchCenter`, `WaterCooler`, `Apothecary`, `EspressoMachine`, `SupermaterialRefinery`). Emptiers still honor their native `allowManualPumpingStationFetching` toggle so Pitcher Pumps won't loop into adjacent Emptiers unless explicitly enabled.
+- **No conveyor rail support**: liquid/gas bottles are intentionally excluded from **Conveyor Loaders (`SolidConduitInbox`)** and conveyor rails.
+
 ### Bulk Move-To Similar Items & Parallel Hauling
 
 Adds a native **`ISidescreenButtonControl` button** (`批量搬运`) on `MovePickupablePlacer`:
@@ -443,14 +457,16 @@ Exposes all **8 Spaced Out! cluster rocket engines** directly in the **`Rocketry
 
 ![Standalone Cluster Rocket Engines](docs/images/rocket_engines_menu.png)
 
-### Deconstructable Duplicant & Bionic Corpses
+### Deconstructable & Conveyable Duplicant / Bionic Corpses
 
-Adds a `CorpseDeconstructable` component to `BaseMinionConfig.BaseMinion` (`CorpseDeconstructablePatch.cs`) so dead duplicants and bionics can be reclaimed via the native **Deconstruct (`[X]`)** tool or the corpse's side menu button:
+Adds `CorpseDeconstructable` (`CorpseDeconstructablePatch.cs`) and conveyor/pulverizer support (`CorpseConveyablePatch.cs`) so dead duplicants and bionics can be reclaimed or routed automatically:
 
 - **Yields**:
   - Standard Duplicant corpse → **`30 kg` Meat** (`MeatConfig.ID`)
   - Bionic Duplicant corpse → **`30 kg` Steel** (`SimHashes.Steel`)
 - **Movable corpses**: attaches native `Movable` with `tagRequiredForMove = GameTags.Corpse` so dead Duplicants and Bionics show the **Move To (`搬运至`)** command (and support `[C]` cancel), while living duplicants and stored/buried corpses remain unaffected.
+- **Conveyor rail transport**: exposes dead Duplicant corpses under **`尸体` (`GameTags.Corpse`)** in the **Conveyor Loader (`运输装载器` / `SolidConduitInbox`)**, allowing Auto-Sweepers to load corpses onto rails (**`1` corpse = `1` unit = `30 kg` per rail tile**). Living Duplicants are strictly blocked from Auto-Sweepers and `FetchChore` pickup.
+- **Unmanned Plant Pulverizer (`MilkPress`) recipe**: adds **`复制人尸体 → 肉 (30 千克)`** (`1` unit Duplicant corpse → `30 kg` Meat, `20 s`), running automatically with no Duplicant operator required (vanilla MilkPress recipes remain Duplicant-operated).
 - **Safety guards**: strictly ignores living duplicants and corpses currently carried or stored (`GameTags.Stored`, e.g., inside a Grave); auto-cancels the deconstruct errand if the corpse gets picked up for burial or hauling.
 - **Tool & overlay integration**: works with `DeconstructTool` (`[X]`) and `CancelTool` (`[C]`) when the `Buildings` / `ALL` filter is active (so wiring/plumbing overlays won't accidentally target corpses), honors priority settings, persists marked state across saves, and supports `InstantBuildMode`.
 - **Feedback**: displays `PendingDeconstruction`, plays the small deconstruction sound safely, applies standard falling debris velocity, and spawns a `PopFX` label for the recovered Meat/Steel.
@@ -740,9 +756,9 @@ Adds 11 opt-in special traits (`SpecialTraitsPatch.cs`, `ResetSkillsStationSpeci
   - **`异食癖` (Pica)**: when preparing to eat (`35%` chance, or automatically when starving without regular food), eats reachable `Dirt`, `Sand`, or `Carbon` for **`200 kcal / 10 kg`**.
   - **`视线焦虑` (Stage Fright)**: checks live camera frustum on the active asteroid. Inside the camera view: **`+45%` work speed**, **`+30% / cycle` Stress** (`老板在背后盯着`). Outside the camera view: **`-45%` work speed**, **`-30% / cycle` Stress**, **`+2` Morale** (`无人注视`). Eating and sleeping speed are unaffected.
 
-### Burner, Sulfur Chemistry & Chlor-Alkali Loop
+### Burner, Sulfur, Chlor-Alkali & Calcium Chemistry
 
-Extends ONI with **17 real custom elements** (with complete phase-change chains), contact reactions, thermal decompositions, submerged gas-vent absorption, corrosive hazards, and four reworked/extended buildings (`BurnerReworkPatch.cs`, `SulfurChemistry*.cs`, `ChlorAlkali*.cs`).
+Extends ONI with **37 real custom elements** (with complete solid/liquid/gas phase-change chains), contact reactions, thermal decompositions, submerged gas-vent absorption, mass-consuming corrosive hazards, and five reworked/extended buildings (`BurnerReworkPatch.cs`, `SulfurChemistry*.cs`, `ChlorAlkali*.cs`, `CalciumCarbonate*.cs`).
 
 #### Reworked & Extended Buildings
 
@@ -754,21 +770,46 @@ Extends ONI with **17 real custom elements** (with complete phase-change chains)
     > **TODO:** Wood mode paired with domestic Arbor Trees and an Electrolyzer is slightly water-positive (`+3.1 g/s` net water, consuming Dirt) compared to real cellulose combustion (`~770 g O₂ → ~361 g H₂O`); balance tuning deferred.
 - **Aerosol Scrubber (`气溶器`, formerly Carbon Skimmer / `CO2Scrubber`)**:
   - Checks only the gas inside the **sample cell `(0, 0)`** and the liquid arriving via its input pipe. Mismatched pairs block operation with the **`气液不匹配`** status item.
-  - Uses separate input and output storages so reactive liquids such as Sulfurous Acid never leak straight into the output pipe.
-  - Supported recipes (all except `CO2 + Water` also occur via direct gas-liquid contact):
+  - Uses separate input and output storages so reactive liquids never leak straight into the output pipe.
+  - Supported recipes (**15 total**; all except `CO2 + Water` also occur via direct gas-liquid contact):
     - `CO2 + Water` → `DirtyWater` (`0.300 : 1.000 → 1.000 kg/s`, scrubber only)
     - `SO2 + Water` → `SulfurousAcid` (`1.000 : 0.281 → 1.281 kg/s`)
     - `O2 + SulfurousAcid` → `SulfuricAcid` (`0.195 : 1.000 → 1.195 kg/s`)
     - `Cl2 + Water` → `ChlorineWater` (`0.180 : 1.000 → 1.180 kg/s`, `18%` game-balanced solubility)
-    - `Cl2 + SulfurousAcid` → `LiquidHydrogenChloride + SO2(g) + O2(g)` (`0.864 : 1.000 → 0.888 + 0.781 + 0.195 kg/s`; liquid HCl flashes/bursts pipes above `-85.1 °C`)
+    - `Cl2 + SulfurousAcid` → `LiquidSulfurTrioxide + HCl(g)` (`0.864 : 1.000 → 0.975 + 0.888 kg/s`; liquid `SO3` solidifies/boils and bursts pipes outside `16.9–44.9 °C`)
     - `Cl2 + NaOH(aq)` → `Brine + Water + BleachStone(s)` (`0.224 : 1.000 → 0.615 + 0.374 + 0.112 kg/s`; `BleachStone` capped to `0.5 × Cl₂` consumed so chlorine is conserved)
     - `HCl(g) + Water` → `HydrochloricAcid` (`0.253 : 1.000 → 1.253 kg/s`, `20.2 wt%`)
     - `HCl(g) + NaOH(aq)` → `Brine` (`0.230 : 1.000 → 1.230 kg/s`, exact `30.00%` NaCl, exothermic)
+    - `CO2 + NaOH(aq)` → `SodiumCarbonateSolution` (`29.385 wt%`)
+    - `SO3(g) + Water` → `SulfuricAcid` (`1.000 : 0.225 → 1.225 kg/s`, exothermic)
+    - `SO2(g) + NaOH(aq)` → `Water + SodiumSulfite(s)`
+    - `SO3(g) + NaOH(aq)` → `Water + SodiumSulfate(s)`
+    - `SO2(g) + Na2CO3(aq)` → `Water + SodiumSulfite(s) + CO2(g)`
+    - `SO3(g) + Na2CO3(aq)` → `Water + SodiumSulfate(s) + CO2(g)`
+    - `HCl(g) + Na2CO3(aq)` → `Brine + CO2(g)`
 - **Electrolyzer (`电解器`)**:
-  - Retains standard **Water** electrolysis (`O2 + H2`) and adds **`30%` Brine** electrolysis (`1.0 kg/s Brine → 5.2 g/s H2 + 182.0 g/s Cl2` at `(0, 1)`, plus **`812.8 g/s` `25.26 wt%` NaOH Solution** leaked directly at `(0, 0)`).
+  - Retains standard **Water** electrolysis (`O2 + H2`) and preserves vanilla overpressure flood-fill behavior (`stop_at_liquid: true`, compatible with standard liquid-sealed Hydra SPOM builds).
+  - Adds **`30%` Brine** electrolysis (`1.0 kg/s Brine → 5.2 g/s H2 + 182.0 g/s Cl2` at `(0, 1)`, plus **`812.8 g/s` `25.26 wt%` NaOH Solution** leaked directly at `(0, 0)`).
   - Explicitly rejects **Salt Water** and other liquids with vanilla wrong-element handling. Keeps `Floodable = true`, so mount it on mesh/airflow tiles when electrolyzing Brine.
-- **Emulsifier (`乳化器` / `ChemicalRefinery`)**:
-  - Adds a recipe to dissolve solid Sodium Hydroxide into water: `74.74 kg Water + 25.26 kg NaOH → 100 kg NaOH Solution (25.26 wt%)` (`40 s`). Solid NaOH does not self-dissolve in water.
+- **Kiln (`窑炉`)**:
+  - Gains a power input port (`(0, 0)`, without adding a logic power port) with recipe-dependent dynamic wattage:
+    - **Lime calcination (`100 kg Lime → CaO + CO2`)**: **`1,800 W`** (`40 s`), products heated to at least `900 °C`, `CO2` vented at `(0, 1)`.
+    - **Calcium Hydroxide calcination (`100 kg Ca(OH)2 → CaO + Steam`)**: **`1,200 W`** (`40 s`), products heated to at least `520 °C`, `Steam` vented at `(0, 1)`.
+    - **All other Kiln recipes**: **`120 W`**.
+- **Solid-Liquid Contactor (`固液接触器`, formerly Emulsifier / `ChemicalRefinery`)**:
+  - Retains all vanilla recipes plus `74.74 kg Water + 25.26 kg NaOH → 100 kg NaOH Solution (25.26 wt%)` (`40 s`; solid `NaOH` does not self-dissolve).
+  - Adds **11 stoichiometric recipes** (`CO2` vents at `(0, 1)`; `CaO` hydration applies real exotherm capped `≤ 520 °C`):
+    - `Lime + HCl(aq) → CaCl2 + Water + CO2`
+    - `Na2CO3 + HCl(aq) → Brine + Water + CO2`
+    - `Na2CO3 + H2SO4 → Na2SO4 + Water + CO2`
+    - `Na2CO3 + H2SO3 → Na2SO3 + Water + CO2`
+    - `Lime + H2SO4 → Gypsum + Water + CO2`
+    - `Ca(OH)2 + Na2CO3(aq) → NaOH(aq) + Water + Lime` (causticizing)
+    - `Na2CO3 + Ca(OH)2 + Water → NaOH(aq) + Lime` (solid causticizing)
+    - `Na2CO3 + Water → Na2CO3(aq, 29.385 wt%)`
+    - `CaO + Water → Ca(OH)2` (exothermic)
+    - `Ca(OH)2 + HCl(aq) → CaCl2 + Water`
+    - `Ca(OH)2 + H2SO4 → Gypsum + Water`
 
 #### Custom Elements & Thermophysical Properties
 
@@ -777,8 +818,11 @@ Extends ONI with **17 real custom elements** (with complete phase-change chains)
 | **二氧化硫 (`SulfurDioxide`)** | Gas | `64.064` (heavier than CO₂) | `0.622` | `0.0096` | `-10.0 °C` → Liquid SO₂ | — |
 | **液态二氧化硫 (`LiquidSulfurDioxide`)** | Liquid | `64.064` / `1460` | `1.36` | `0.20` | `-72.7 °C` → Solid SO₂ | `-10.0 °C` → Gas SO₂ |
 | **固态二氧化硫 (`SolidSulfurDioxide`)** | Solid | `64.064` / `1920` | `0.90` | `0.40` | — | `-72.7 °C` → Liquid SO₂ |
+| **三氧化硫 (`SulfurTrioxide`)** | Gas | `80.064` | `0.633` | `0.011` | `44.9 °C` → Liquid SO₃ | — |
+| **液态三氧化硫 (`LiquidSulfurTrioxide`)** | Liquid | `80.064` / `1920` | `3.22` | `0.22` | `16.9 °C` → Solid SO₃ | `44.9 °C` → Gas SO₃ |
+| **固态三氧化硫 (`SolidSulfurTrioxide`)** | Solid | `80.064` / `1970` | `1.20` | `0.45` | — | `16.9 °C` → Liquid SO₃ |
 | **亚硫酸 (`SulfurousAcid`)** | Liquid | `82.079` / `1000` | `1.40` | `0.55` | `-5.0 °C` | `100.0 °C` → Steam + SO₂ |
-| **硫酸 (`SulfuricAcid`)** | Liquid | `98.079` / `1840` | `1.42` | `0.33` | `3.0 °C` | `600.0 °C` → SO₂ + Steam + O₂ (if space allows) |
+| **硫酸 (`SulfuricAcid`)** | Liquid | `98.079` / `1840` | `1.42` | `0.33` | `3.0 °C` | `600.0 °C` → SO₃(g) + Steam (`81.6% / 18.4%`) |
 | **氯水 (`ChlorineWater`)** | Liquid | `70.906` / `1000` | `4.10` | `0.60` | `-2.0 °C` | `80.0 °C` → Cl₂ + Water |
 | **盐酸 (`HydrochloricAcid`)** | Liquid | `36.461` / `1100` | `3.20` | `0.40` | `-50.0 °C` | `110.0 °C` → HCl(g) + Steam |
 | **氯化氢 (`HydrogenChloride`)** | Gas | `36.461` | `0.799` | `0.0198` | `-85.1 °C` → Liquid HCl | — |
@@ -789,21 +833,74 @@ Extends ONI with **17 real custom elements** (with complete phase-change chains)
 | **熔融氢氧化钠 (`MoltenSodiumHydroxide`)** | Liquid | `39.997` / `1780` | `2.14` | `0.60` | `318.0 °C` → Solid NaOH | `1388.0 °C` → NaOH Gas |
 | **气态氢氧化钠 (`SodiumHydroxideGas`)** | Gas | `39.997` | `1.24` | `0.04` | `1388.0 °C` → Molten NaOH | — |
 | **硫酸钠 (`SodiumSulfate`)** | Solid | `142.04` / `2664` | `0.90` | `0.55` | — | `884.0 °C` → Molten Na₂SO₄ |
-| **熔融硫酸钠 (`MoltenSodiumSulfate`)** | Liquid | `142.04` / `2060` | `1.39` | `0.50` | `884.0 °C` → Solid Na₂SO₄ | — |
-| **亚硫酸钠 (`SodiumSulfite`)** | Solid | `126.04` / `2633` | `0.86` | `0.45` | — | — |
+| **熔融硫酸钠 (`MoltenSodiumSulfate`)** | Liquid | `142.04` / `2060` | `1.39` | `0.50` | `884.0 °C` → Solid Na₂SO₄ | `1429.0 °C` → Na₂SO₄ Gas |
+| **气态硫酸钠 (`SodiumSulfateGas`)** | Gas | `142.04` | `0.85` | `0.03` | `1429.0 °C` → Molten Na₂SO₄ | — |
+| **亚硫酸钠 (`SodiumSulfite`)** | Solid | `126.04` / `2633` | `0.86` | `0.45` | — | `500.0 °C` → Molten Na₂SO₃ |
+| **熔融亚硫酸钠 (`MoltenSodiumSulfite`)** | Liquid | `126.04` / `2100` | `1.25` | `0.45` | `500.0 °C` → Solid Na₂SO₃ | `1300.0 °C` → Na₂SO₃ Gas |
+| **气态亚硫酸钠 (`SodiumSulfiteGas`)** | Gas | `126.04` | `0.78` | `0.03` | `1300.0 °C` → Molten Na₂SO₃ | — |
+| **生石灰 (`CalciumOxide`)** | Solid | `56.077` / `3340` | `0.75` | `2.00` | — | `2572.0 °C` → Molten CaO |
+| **熔融生石灰 (`MoltenCalciumOxide`)** | Liquid | `56.077` / `2900` | `1.12` | `1.50` | `2572.0 °C` → Solid CaO | `2850.0 °C` → CaO Gas |
+| **气态氧化钙 (`CalciumOxideGas`)** | Gas | `56.077` | `0.65` | `0.04` | `2850.0 °C` → Molten CaO | — |
+| **氢氧化钙 (`CalciumHydroxide`)** | Solid | `74.093` / `2210` | `1.18` | `0.85` | — | `520.0 °C` → CaO + Steam |
+| **碳酸钠溶液 (`SodiumCarbonateSolution`)** | Liquid | `105.99` / `1320` | `3.30` | `0.58` | `-2.1 °C` | `105.0 °C` → Steam + Na₂CO₃ debris |
+| **碳酸钠 (`SodiumCarbonate`)** | Solid | `105.99` / `2540` | `1.06` | `0.70` | — | `851.0 °C` → Molten Na₂CO₃ |
+| **熔融碳酸钠 (`MoltenSodiumCarbonate`)** | Liquid | `105.99` / `1970` | `1.79` | `0.65` | `851.0 °C` → Solid Na₂CO₃ | `1600.0 °C` → Na₂CO₃ Gas |
+| **气态碳酸钠 (`SodiumCarbonateGas`)** | Gas | `105.99` | `0.95` | `0.035` | `1600.0 °C` → Molten Na₂CO₃ | — |
+| **氯化钙 (`CalciumChloride`)** | Solid | `110.98` / `2150` | `0.66` | `0.60` | — | `772.0 °C` → Molten CaCl₂ |
+| **熔融氯化钙 (`MoltenCalciumChloride`)** | Liquid | `110.98` / `2085` | `0.92` | `0.55` | `772.0 °C` → Solid CaCl₂ | `1935.0 °C` → CaCl₂ Gas |
+| **气态氯化钙 (`CalciumChlorideGas`)** | Gas | `110.98` | `0.54` | `0.03` | `1935.0 °C` → Molten CaCl₂ | — |
+| **石膏 (`Gypsum`)** | Solid | `136.14` / `2960` | `0.73` | `0.52` | — | `1460.0 °C` → Molten Gypsum |
+| **熔融石膏 (`MoltenGypsum`)** | Liquid | `136.14` / `2500` | `1.10` | `0.50` | `1460.0 °C` → Solid Gypsum | `2000.0 °C` → Gypsum Gas |
+| **气态硫酸钙 (`GypsumGas`)** | Gas | `136.14` | `0.65` | `0.03` | `2000.0 °C` → Molten Gypsum | — |
 
 #### World Reactions, Submerged Vents & Hazards
 
 - **Contact reaction cadence (`1` game second)**:
-  - When a reacting liquid is in excess (e.g., `SO2 + H2O`, `H2SO3 + O2`, `Cl2 + H2O`, `HCl + H2O`, `HCl + NaOH(aq)`, `Cl2 + NaOH(aq)`, `Cl2 + H2SO3`), the **original liquid cell turns into the product** and leftover reactant liquid merges into **other adjacent cells of the same liquid first**, moving to the original gas cell only if neighbors are full.
+  - When a reacting liquid is in excess (e.g., `SO2 + H2O`, `H2SO3 + O2`, `Cl2 + H2O`, `HCl + H2O`, `HCl + NaOH(aq)`, `Cl2 + NaOH(aq)`, `Cl2 + H2SO3`, `CO2 + NaOH(aq)`, `SO2/SO3/HCl + Na2CO3(aq)`), the **original liquid cell turns into the product** and leftover reactant liquid merges into **other adjacent cells of the same liquid first**, moving to the original gas cell only if neighbors are full.
+  - **`SO3` hydration**: gas/liquid/solid tiles, debris, liquid bottles, and gas canisters absorb Water in their own cell and 4 orthogonal neighbors (`5 kg/s` cap for debris), releasing real hydration enthalpy (`1,655` / `1,089` / `921 kDTU/kg SO3` for gas / liquid / solid; skipped if product temperature would exceed `600 °C`).
+    > **Note:** Open-world and Distiller `H2SO4 → SO3 + Steam` decomposition currently has no endothermic sink while `SO3 + H2O → H2SO4` is strongly exothermic, so cycling them purely for heat should be treated as an open balance caveat.
+  - **Calcium, carbonate & solid-gas reactions**: open-world thermal decomposition (`Lime ≥ 900 °C`, `Ca(OH)2 ≥ 520 °C`, `Na2CO3(aq) ≥ 105 °C`), `CaO`/`Ca(OH)2`/`Lime`/`Na2CO3`/`NaOH(s)` tile & debris reactions (including `NaOH(s)/Na2CO3(s)` reacting with `SO2`, `SO3(g)`, `HCl(g)`), and real exotherms (`CaO+H2O`: `1,162.7 kDTU/kg`, `CaO+CO2`: `3,179.5`, `Ca(OH)2+CO2`: `1,526.5`, `NaOH+H2O`: `1,112.6`).
   - **Chlorine Water sterilization**: clears **100%** of germs inside its own cell and kills **50%** in the 4 orthogonal adjacent cells every game second.
   - **Exothermic acid-base neutralization**: `NaOH(aq)` reacts on contact with `HCl(aq)` (`→ Brine + Water`), `H2SO4` (`→ Water + Na2SO4 debris`), and `H2SO3` (`→ Water + Na2SO3 debris`), releasing heat (capped at `370 K`).
   - **Sodium Sulfite oxidation**: unstored `Na2SO3` debris absorbs adjacent `Oxygen` and oxidizes into inert `Na2SO4` debris (`2 Na2SO3 + O2 → 2 Na2SO4`).
 - **Submerged Gas Vent / High-Pressure Gas Vent absorption**:
   - Venting `SO2` into `Water` (mixed temp `< 100 °C`) or `O2` into `SulfurousAcid` absorbs directly into the liquid cell instead of overpressuring. Excess liquid is merged out into the connected pool (bounded 64-cell BFS); if the pool is sealed with no room for remaining liquid, or liquid runs out before the gas packet finishes, normal overpressure applies.
 - **Duplicant hazards**:
-  - **`SO2`** and **`HCl` gas** cause eye/skin irritation at the same rate as Chlorine Gas (`1f`).
-  - **`SulfuricAcid`**, **`HydrochloricAcid`**, **`SodiumHydroxideSolution`**, and **`MoltenSodiumHydroxide`** deal **`15 HP/s`** immersion damage to unprotected Duplicants (blocked by airtight suits and transit tubes), each with its own status item and death cause (`被硫酸腐蚀`, `被盐酸腐蚀`, `被氢氧化钠溶液腐蚀`, `被熔融氢氧化钠烧蚀`).
+  - **`SO2`**, **`SO3` (gas)**, and **`HCl` (gas)** irritate eyes/skin at Chlorine Gas rate (`1f`); **`SO3` (liquid)** irritates like corrosive liquids (`3f`).
+  - **`SulfuricAcid`**, **`HydrochloricAcid`**, **`SodiumHydroxideSolution`**, and **`MoltenSodiumHydroxide`** deal **`15 HP/s`** damage to unprotected Duplicants and consume **`1 kg` of the corresponding liquid per `1 HP` dealt** (blocked by airtight suits and transit tubes), each with its own status item and death cause (`被硫酸腐蚀`, `被盐酸腐蚀`, `被氢氧化钠溶液腐蚀`, `被熔融氢氧化钠烧蚀`).
+  - **`SulfuricAcid` proximity range**: triggers whenever any cell within the Duplicant's **`3×3` surrounding area** holds `> 0.1 kg` Sulfuric Acid (consumed in feet → head → orthogonal → diagonal order). The other three corrosive liquids require direct cell overlap.
+- **Acid corrosion of metals** (`AcidCorrosionPatch.cs`):
+  - **`SulfuricAcid` (`H2SO4`)** and **`HydrochloricAcid` (`HCl`, `20.2 wt%`)** corrode corrodible metal **natural tiles**, **built tiles / mesh tiles**, **closed doors**, **debris** (self + 4 orthogonal neighbors), and **all metal buildings** — both **externally** (submerged in acid) and **internally** (carrying acid in liquid pipes/bridges/fittings, storing acid in building `Storage`, or holding acid inside the Distiller bath / Condenser coolant buffer) — at **`4 HP/s`** for buildings (and **`4%/s`** for natural tiles and metal debris, matching `100 HP` tiles).
+  - **Stoichiometry**: converts dealt damage into consumed construction-material fraction (`damage / MaxHitPoints`), consumes acid according to the metal's real oxidation state, and emits **`Hydrogen`** gas (dissolved metal salts are omitted).
+  - **Corrodible vs. immune metals**:
+    - Corroded by both `H2SO4` and `HCl`: `Aluminum` / `AluminumOre` (`+3`), `Iron` / `IronOre` / `Steel` (`+2`), `Zinc` / `ZincOre` (`+2`), `Cobalt` / `Cobaltite` (`+2`), `Nickel` / `NickelOre` (`+2`), `UraniumOre` / `DepletedUranium` / `EnrichedUranium` (`+4`).
+    - Corroded by `HCl` only: `Lead` / `Galena` (`+2`, passivated by insoluble `PbSO4` in `H2SO4`).
+    - Acid-proof: `Copper`, `Cuprite`, `Gold`, `GoldAmalgam`, `Electrum`, `Tungsten`, `Wolframite`, `Niobium`, `Thermium`, `Iridium`, `Mercury`, `Cinnabar`, `Pyrite`, `Rust`.
+  - **No building exemptions**: every building, pipe, bridge, reservoir, pump, bottler, emptier, distiller, condenser, aerosol scrubber, electrolyzer, and contactor built from reactive metals corrodes whether acid is outside or inside. Buildings reduced to `0 HP` by acid (or already at `0 HP` in an acid environment) **vanish immediately** without entering a broken/repair state or refunding construction materials. Acid-handling infrastructure must use non-metals (minerals/glass/ceramic/plastic) or acid-proof metals (`Copper`, `Gold`, `Tungsten`, `Niobium`/`Thermium`, or `Lead` for `H2SO4`).
+  - **TODO — Nitric Acid (`硝酸`, `HNO3`)**: planned oxidizing acid that can corrode metals immune to `H2SO4`/`HCl` (such as `Copper` and noble/alloy targets) and emits **`NO2`** instead of `H2`.
+
+### Distiller (`蒸馏器`) & Condenser (`冷凝器`)
+
+Adds two thermal separation buildings under **Refining → Organic** (unlocked by `Distillation`), with custom 240-frame animated KAnims, floor-pinned Y-axis breathing (`working_pre` → `working_loop` → `working_pst`), and matching white-lineart blueprint silhouettes generated via `tools/generate_distiller_kanim.py` and `tools/generate_condenser_kanim.py`:
+
+- **Distiller (`OniUtils_Distiller`, `2×3`, Refined Metals)** (`DistillerBuilding.cs`):
+  - **Ports**: Liquid input `(0, 0)`, Gas output `(1, 2)`, Logic input `(1, 0)`, `FlipH`, `OverheatTemperature = 125 °C + material bonus`.
+  - **Adjustable power & heating**: side-screen slider from **`320 W` to `4,096 W`** (default **`960 W`** / **`4,064 kDTU/s`**, scaling linearly with wattage). Native `sim.dll` handles building-to-environment heat exchange, so surround it with insulated tiles to reduce heat loss.
+  - **Uniform-bath chunked vaporization**: stores up to **`10 kg`** liquid (`1 kg` chunks, auto-merged by element). Heats the entire liquid bath uniformly to **`boiling point − 5 K`**, then boils the lowest-boiling-point chunk (up to **`+30 K`**). Gas exits through the top pipe, higher-boiling liquid products stay in the bath, and solid residues (`NaOH`, `Na2CO3`, etc.) drop into the bottom drawer (stops accepting/running at **`300 kg`** solid capacity; `ignoreSourcePriority = true` allows Duplicants and Auto-Sweepers to extract directly into Conveyor Loaders / Storage Bins even at the same default priority `5`, without clicking Empty).
+  - **Thermal decomposition support**: handles both phase-change boiling and chemistry decompositions (`H2SO4 → SO3 + Steam`, `Na2CO3(aq) → Steam + Na2CO3`, etc.).
+  - **Animation pacing**: drives `off` / `on` / `working_pre` (frames `1–75`) → `working_loop` (`76–240`, `±3.2%` vertical breathing) → `working_pst` from the debounced `DistillerState` while keeping `operational.SetActive` tied strictly to actual heating wattage.
+- **Condenser (`OniUtils_Condenser`, `3×2`, Refined Metals)** (`CondenserBuilding.cs`):
+  - **Ports**: Coolant liquid input `(-1, 0)` → Coolant liquid output `(1, 0)`, Gas input `(-1, 1)`, Condensed liquid product output `(1, 1)`, Logic input `(0, 0)`, `FlipH`.
+  - **Zero-power heat exchanger**: accepts any liquid as coolant, buffering up to **`100 kg`** internally while keeping the coolant pipe moving at **`10 kg/s`** without blocking.
+  - **Condensation rule**: stores up to **`1 kg`** gas; condenses and outputs liquid at **`boiling point − 10 K`** whenever the buffered coolant stays **below `boiling point − 10 K`** after absorbing the full cooling heat (excessively hot coolant flashes/bursts pipes natively).
+  - **Animation pacing**: drives `off` / `on` / `working_pre` (frames `1–100`) → `working_loop` (`101–240`, `±2.6%` vertical breathing) → `working_pst` with a `1.5 s` idle debounce.
+
+### Gypsum Medical Cast (`石膏固定`)
+
+Adds automatic **Gypsum (`石膏`)** cast healing for injured Duplicants (`GypsumMedicalPatch.cs`):
+
+- Whenever a Duplicant drops below max HP and at least **`5 kg` of Gypsum** exists on the colony, an automated medical fetch chore requests **another Duplicant** (never self, never Auto-Sweeper) to deliver `5 kg` Gypsum.
+- Upon delivery, the patient receives **`石膏固定` (`OniUtils_GypsumCast`)**: **`+50%` HP recovery speed** for up to `3` cycles (`1,800 s`), automatically removed once fully healed.
 
 ---
 
@@ -851,7 +948,7 @@ dotnet build Oni-Utils.csproj
 The `DeployToONI` MSBuild target automatically copies:
 - `Oni-Utils.dll`
 - `mod.yaml` and `mod_info.yaml`
-- `anim/**/*` (8 spliced extended-bridge KAnim packages + `oniutils_germfilter`)
+- `anim/**/*` (8 spliced extended-bridge KAnim packages + `oniutils_germfilter`, `oniutils_distiller`, `oniutils_condenser`)
 
 into:
 
@@ -864,6 +961,8 @@ To regenerate the custom KAnim assets from source artwork / your local ONI insta
 ```bash
 python3 tools/generate_bridge_kanims.py
 python3 tools/generate_germfilter_kanim.py
+python3 tools/generate_distiller_kanim.py
+python3 tools/generate_condenser_kanim.py
 ```
 
 > **Note:** After adding or modifying files under `anim/`, perform a **full game restart** so `KMod.Mod.LoadAnimation()` rescans the custom KAnims.
@@ -906,6 +1005,7 @@ Oni-Utils/
 ├── FetchDroneBuildSupplyPatch.cs     # Blocks Flydo from construction supply
 ├── FetchDroneMaxPriorityPatch.cs     # Blocks Flydo from priority >= 7 errands (+ mid-task interrupt)
 ├── TransferArmNoMinionPickupPatch.cs # Auto-Sweeper/device floor-debris block + Germ Sensor threshold hook
+├── TransferArmBottleHaulingPatch.cs  # Auto-Sweeper hauling for liquid/gas bottles (excl. conveyor rails)
 ├── BulkMoveSimilarPatch.cs           # Bulk Move-To button, vanilla bugfix & parallel hauling
 ├── DefaultPriorityPatch.cs           # Default priority 7 (+ preserve > 7 on Enable/Disable)
 ├── MopUnlimitedPatch.cs              # Unlimited MopTool liquid threshold
@@ -914,6 +1014,7 @@ Oni-Utils/
 ├── MetalRefineryGraphitePatch.cs     # 100 kg Refined Carbon -> 1 kg Graphite + 99 kg Coal
 ├── RocketEngineBuildMenuPatch.cs     # Standalone cluster engines in Rocketry menu + null guards
 ├── CorpseDeconstructablePatch.cs     # Move & deconstruct dead Duplicant (30 kg Meat) / Bionic (30 kg Steel) corpses
+├── CorpseConveyablePatch.cs          # Conveyor Loader corpse tag, living-dupe guards & unmanned MilkPress recipe
 ├── CorpseGermBreederPatch.cs       # Organic corpse biological germ breeding, saturation overflow & fossilization
 ├── GermFilterBuilding.cs             # 3x3 three-buffer Germ Filter (滤菌器): Water/Dry/Germs -> SlimeMold
 ├── PrintingPodBiasPatch.cs           # Printing Pod bias selector, strict discovery & cycle-scaled rarity
@@ -940,21 +1041,31 @@ Oni-Utils/
 ├── SpecialTraitsPatch.cs             # 11 isolated special Duplicant traits, PicaEatChore & effects
 ├── ResetSkillsStationSpecialTraitPatch.cs # Skill Scrubber "改变特殊特性" toggle (2x power/time reroll)
 ├── ChemistryTickLock.cs              # Shared per-frame cell lock & gas/liquid reservation ledger
-├── SulfurChemistryElements.cs        # Gas/liquid/solid SO2, Sulfurous Acid & Sulfuric Acid element registration
-├── SulfurChemistryReactions.cs       # 1 s contact reactions, thermal decompositions & excess-liquid merge logic
-├── SulfurChemistryHazards.cs         # SO2 irritation, Sulfuric Acid damage & submerged vent absorption
+├── SulfurChemistryElements.cs        # Gas/liquid/solid SO2, SO3, Sulfurous Acid & Sulfuric Acid element registration
+├── SulfurChemistryReactions.cs       # 1 s contact reactions, SO3 hydration, H2SO4 decomp & excess-liquid merge logic
+├── SulfurChemistryHazards.cs         # SO2/SO3 irritation, 3x3 Sulfuric Acid damage (1 kg/HP) & submerged vent absorption
 ├── BurnerReworkPatch.cs              # Dual-fuel 800 W Burner (wood / sulfur) with O2 gas input & recipe selector
-├── ChlorAlkaliElements.cs            # Chlorine Water, HCl (aq/g/l/s), NaOH (aq/s/l/g), Na2SO4 & Na2SO3 elements
+├── ChlorAlkaliElements.cs            # Chlorine Water, HCl (x4), NaOH (x4), Na2SO4 (x3) & Na2SO3 (x3) elements
 ├── ChlorAlkaliReactions.cs           # Sterilization, gas-liquid reactions, neutralization, boiling & Na2SO3 oxidation
-├── ChlorAlkaliHazards.cs             # HCl irritation & corrosive liquid immersion damage / death causes
-├── ChlorAlkaliBuildings.cs           # Aerosol Scrubber (8 recipes), dual-input Electrolyzer & Emulsifier NaOH recipe
+├── ChlorAlkaliHazards.cs             # HCl irritation & corrosive liquid damage (1 kg/HP) / death causes
+├── ChlorAlkaliBuildings.cs           # Aerosol Scrubber (15 recipes), dual-input Electrolyzer (Hydra-safe) & NaOH dissolution
+├── AcidCorrosionPatch.cs             # H2SO4/HCl metal corrosion (4 HP/s buildings, 4%/s tiles/debris, 0 HP destroy) & H2 emission
+├── CalciumCarbonateElements.cs       # CaO (x3), Ca(OH)2, Na2CO3(aq), Na2CO3 (x3), CaCl2 (x3) & Gypsum (x3) elements
+├── CalciumCarbonateReactions.cs      # Calcination, carbonation, solid-gas, acid-carbonate & debris contact reactions
+├── CalciumCarbonateBuildings.cs      # Dynamic-power Kiln & Solid-Liquid Contactor (11 stoichiometric recipes)
+├── DistillerBuilding.cs              # Adjustable 320–4096 W Distiller (10 kg chunked bath, boiling-point priority)
+├── CondenserBuilding.cs              # Unpowered Condenser (100 kg coolant buffer, 10 kg/s passthrough, 1 kg gas)
+├── GypsumMedicalPatch.cs             # Auto-delivered 5 kg Gypsum cast (+50% HP recovery while injured)
 ├── tools/
 │   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
 │   ├── generate_germfilter_kanim.py  # Cutouts & BILD/ANIM generator for oniutils_germfilter (body/place/ui)
+│   ├── generate_distiller_kanim.py   # 240-frame blue-key KAnim, breathing & blueprint generator for oniutils_distiller
+│   ├── generate_condenser_kanim.py   # 240-frame blue-key KAnim, breathing & blueprint generator for oniutils_condenser
+│   ├── generate_thermal_kanims.py    # Legacy static KAnim generator for oniutils_distiller & oniutils_condenser
 │   ├── inspect_routing.py            # Live HTTP telemetry inspector for SmartChoreRouter
 │   ├── test_debug_bridge.py          # Automated verification suite for the loopback debug bridge & hot-patcher
 │   └── hotpatch_test/                # Sample V1/V2/Broken hot-patch modules for verification
-├── anim/assets/                      # Generated bridge (span 2..5) & oniutils_germfilter KAnim packages
+├── anim/assets/                      # Generated bridge (span 2..5), germfilter, distiller & condenser KAnim packages
 └── docs/images/                      # Annotated README screenshots
 ```
 

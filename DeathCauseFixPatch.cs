@@ -283,4 +283,50 @@ namespace OniUtils
             }
         }
     }
+
+    [HarmonyPatch(typeof(DeathMonitor.Instance), nameof(DeathMonitor.Instance.ApplyDeath))]
+    public static class DeathMonitor_ApplyDeath_DeathCause_Patch
+    {
+        public static void Prefix(DeathMonitor.Instance __instance)
+        {
+            if (__instance == null || !__instance.IsDuplicant || __instance.sm == null)
+            {
+                return;
+            }
+
+            if (__instance.sm.death.Get(__instance) == null)
+            {
+                Death fallback = DeathCauseFix.ResolveDeathForObject(__instance.gameObject);
+                if (fallback != null)
+                {
+                    __instance.sm.death.Set(fallback, __instance);
+                }
+            }
+        }
+    }
+
+    // Defensive guard against missing custom Death resources or destroyed targets on old-save notifications.
+    [HarmonyPatch(typeof(DeathMessage), nameof(DeathMessage.GetMessageBody))]
+    public static class DeathMessage_GetMessageBody_SafeGuard_Patch
+    {
+        public static bool Prefix(DeathMessage __instance, ref string __result)
+        {
+            if (__instance == null)
+            {
+                __result = string.Empty;
+                return false;
+            }
+            ResourceRef<Death> deathRef = Traverse.Create(__instance).Field("death").GetValue<ResourceRef<Death>>();
+            Death death = deathRef != null ? deathRef.Get() : null;
+            if (death == null)
+            {
+                death = Db.Get()?.Deaths?.Generic;
+            }
+            string desc = death != null && death.description != null ? death.description : "{Target}死了。";
+            MessageTarget target = __instance.GetTarget();
+            string targetName = target != null ? target.GetName() : "复制人";
+            __result = desc.Replace("{Target}", targetName);
+            return false;
+        }
+    }
 }

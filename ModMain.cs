@@ -26,6 +26,13 @@ namespace OniUtils
             ChlorAlkaliElements.RegisterStrings();
             ChlorAlkaliHazards.RegisterStrings();
             ChlorAlkaliBuildings.RegisterStrings();
+            CalciumCarbonateElements.RegisterStrings();
+            CalciumCarbonateBuildings.RegisterStrings();
+            GypsumMedical.RegisterStrings();
+            AcidCorrosion.RegisterStrings();
+            DistillerRegistry.RegisterStrings();
+            CondenserRegistry.RegisterStrings();
+            CorpseConveyable.RegisterStrings();
             Debug.Log("[Oni-Utils] Loaded and Harmony patches applied!");
         }
 
@@ -99,6 +106,9 @@ namespace OniUtils
             SulfurChemistryHazards.Reset();
             ChlorAlkaliElements.Reset();
             ChlorAlkaliReactions.Reset();
+            CalciumCarbonateElements.Reset();
+            CalciumCarbonateReactions.Reset();
+            AcidCorrosion.Reset();
             ChemistryTickLock.Reset();
         }
     }

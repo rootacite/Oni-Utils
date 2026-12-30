@@ -21,7 +21,10 @@ namespace OniUtils
     ///   - SodiumHydroxideGas       (气态氢氧化钠, gas, misty white)
     ///   - SodiumSulfate            (硫酸钠,       sol, inert white)
     ///   - MoltenSodiumSulfate      (熔融硫酸钠,   liq, warm white)
+    ///   - SodiumSulfateGas         (气态硫酸钠,   gas, misty warm white)
     ///   - SodiumSulfite            (亚硫酸钠,     sol, pale cream; debris oxidizes in O2 to Na2SO4)
+    ///   - MoltenSodiumSulfite      (熔融亚硫酸钠, liq, cream amber)
+    ///   - SodiumSulfiteGas         (气态亚硫酸钠, gas, pale cream mist)
     /// </summary>
     public static class ChlorAlkaliElements
     {
@@ -36,7 +39,10 @@ namespace OniUtils
         public const string SodiumHydroxideGasId = "SodiumHydroxideGas";
         public const string SodiumSulfateId = "SodiumSulfate";
         public const string MoltenSodiumSulfateId = "MoltenSodiumSulfate";
+        public const string SodiumSulfateGasId = "SodiumSulfateGas";
         public const string SodiumSulfiteId = "SodiumSulfite";
+        public const string MoltenSodiumSulfiteId = "MoltenSodiumSulfite";
+        public const string SodiumSulfiteGasId = "SodiumSulfiteGas";
 
         public static readonly SimHashes ChlorineWaterHash = (SimHashes)SulfurChemistryElements.SdbmLower(ChlorineWaterId);
         public static readonly SimHashes HydrochloricAcidHash = (SimHashes)SulfurChemistryElements.SdbmLower(HydrochloricAcidId);
@@ -49,7 +55,10 @@ namespace OniUtils
         public static readonly SimHashes SodiumHydroxideGasHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumHydroxideGasId);
         public static readonly SimHashes SodiumSulfateHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumSulfateId);
         public static readonly SimHashes MoltenSodiumSulfateHash = (SimHashes)SulfurChemistryElements.SdbmLower(MoltenSodiumSulfateId);
+        public static readonly SimHashes SodiumSulfateGasHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumSulfateGasId);
         public static readonly SimHashes SodiumSulfiteHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumSulfiteId);
+        public static readonly SimHashes MoltenSodiumSulfiteHash = (SimHashes)SulfurChemistryElements.SdbmLower(MoltenSodiumSulfiteId);
+        public static readonly SimHashes SodiumSulfiteGasHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumSulfiteGasId);
 
         public static Tag ChlorineWaterTag { get; private set; }
         public static Tag HydrochloricAcidTag { get; private set; }
@@ -62,7 +71,10 @@ namespace OniUtils
         public static Tag SodiumHydroxideGasTag { get; private set; }
         public static Tag SodiumSulfateTag { get; private set; }
         public static Tag MoltenSodiumSulfateTag { get; private set; }
+        public static Tag SodiumSulfateGasTag { get; private set; }
         public static Tag SodiumSulfiteTag { get; private set; }
+        public static Tag MoltenSodiumSulfiteTag { get; private set; }
+        public static Tag SodiumSulfiteGasTag { get; private set; }
 
         public static ushort ChlorineGasIdx { get; private set; } = ushort.MaxValue;
         public static ushort ChlorineWaterIdx { get; private set; } = ushort.MaxValue;
@@ -100,7 +112,10 @@ namespace OniUtils
         public static readonly Color32 NaOHGasColor = new Color32(226, 238, 242, 255);
         public static readonly Color32 SodiumSulfateColor = new Color32(236, 238, 232, 255);         // 惰性白
         public static readonly Color32 MoltenSodiumSulfateColor = new Color32(232, 228, 212, 255);
+        public static readonly Color32 SodiumSulfateGasColor = new Color32(236, 238, 234, 255);
         public static readonly Color32 SodiumSulfiteColor = new Color32(239, 233, 200, 255);         // 淡米白
+        public static readonly Color32 MoltenSodiumSulfiteColor = new Color32(235, 228, 194, 255);
+        public static readonly Color32 SodiumSulfiteGasColor = new Color32(238, 232, 204, 255);
 
         private static bool indicesReady;
 
@@ -116,6 +131,7 @@ namespace OniUtils
             Strings.Add("STRINGS.ELEMENTS.HYDROCHLORICACID.DESC",
                 "浅翠绿色的氯化氢水溶液（按 20.2% 共沸盐酸标定）。\n" +
                 "无防护复制人浸泡其中会受到与硫酸相近的快速腐蚀伤害。\n" +
+                "每秒腐蚀接触到的活性金属（建筑 4 HP/秒、自然砖与碎片 4%/秒，按实际占比消耗建造材料并放出<b>氢气</b>；铝、铁/钢、锌、钴、镍、铅、铀等），无论内外接触均无建筑豁免。\n" +
                 "在 110 °C 时分解为<b>氯化氢</b>和<b>蒸汽</b>；与<b>氢氧化钠溶液</b>接触会放热中和为<b>浓盐水</b>。");
 
             Strings.Add("STRINGS.ELEMENTS.HYDROGENCHLORIDE.NAME", "氯化氢");
@@ -136,12 +152,12 @@ namespace OniUtils
             Strings.Add("STRINGS.ELEMENTS.SODIUMHYDROXIDESOLUTION.DESC",
                 "浅蓝色强碱溶液（约 25.26 wt%，与 30% 浓盐水电解产物精确配平）。\n" +
                 "无防护复制人浸泡其中会快速受到强碱腐蚀伤害。\n" +
-                "在 112 °C 左右沸腾分离为<b>蒸汽</b>和<b>氢氧化钠</b>固体；可与盐酸、硫酸、亚硫酸发生放热中和反应。");
+                "在 112 °C 左右沸腾分离为<b>蒸汽</b>和<b>氢氧化钠</b>固体；吸收<b>二氧化碳</b>转化为<b>碳酸钠溶液</b>，也可与盐酸、硫酸、亚硫酸发生放热中和反应。");
 
             Strings.Add("STRINGS.ELEMENTS.SODIUMHYDROXIDE.NAME", "氢氧化钠");
             Strings.Add("STRINGS.ELEMENTS.SODIUMHYDROXIDE.DESC",
                 "强碱性白色固体（烧碱），熔点 318 °C。\n" +
-                "不会自行溶于水，需通过<b>乳化器</b>与水配制成<b>氢氧化钠溶液</b>。");
+                "遇<b>水</b>会放热溶解为<b>氢氧化钠溶液</b>，遇<b>二氧化碳</b>转化为<b>碳酸钠</b>；也可在<b>固液接触器</b>中稳定配制。");
 
             Strings.Add("STRINGS.ELEMENTS.MOLTENSODIUMHYDROXIDE.NAME", "熔融氢氧化钠");
             Strings.Add("STRINGS.ELEMENTS.MOLTENSODIUMHYDROXIDE.DESC",
@@ -157,11 +173,23 @@ namespace OniUtils
 
             Strings.Add("STRINGS.ELEMENTS.MOLTENSODIUMSULFATE.NAME", "熔融硫酸钠");
             Strings.Add("STRINGS.ELEMENTS.MOLTENSODIUMSULFATE.DESC",
-                "884 °C 以上熔化的硫酸钠熔液。");
+                "884 °C 以上熔化的硫酸钠熔液，沸点 1429 °C。");
+
+            Strings.Add("STRINGS.ELEMENTS.SODIUMSULFATEGAS.NAME", "气态硫酸钠");
+            Strings.Add("STRINGS.ELEMENTS.SODIUMSULFATEGAS.DESC",
+                "1429 °C 以上汽化的硫酸钠蒸气。");
 
             Strings.Add("STRINGS.ELEMENTS.SODIUMSULFITE.NAME", "亚硫酸钠");
             Strings.Add("STRINGS.ELEMENTS.SODIUMSULFITE.DESC",
-                "亚硫酸与氢氧化钠中和生成的还原性固体。暴露在<b>氧气</b>中的碎片会持续吸收氧气并氧化为<b>硫酸钠</b>。");
+                "亚硫酸与氢氧化钠中和生成的还原性固体，熔点 500 °C。暴露在<b>氧气</b>中的碎片会持续吸收氧气并氧化为<b>硫酸钠</b>。");
+
+            Strings.Add("STRINGS.ELEMENTS.MOLTENSODIUMSULFITE.NAME", "熔融亚硫酸钠");
+            Strings.Add("STRINGS.ELEMENTS.MOLTENSODIUMSULFITE.DESC",
+                "500 °C 以上熔化的亚硫酸钠熔液，沸点 1300 °C。");
+
+            Strings.Add("STRINGS.ELEMENTS.SODIUMSULFITEGAS.NAME", "气态亚硫酸钠");
+            Strings.Add("STRINGS.ELEMENTS.SODIUMSULFITEGAS.DESC",
+                "1300 °C 以上汽化的亚硫酸钠蒸气。");
         }
 
         public static bool EnsureIndices()
@@ -233,7 +261,10 @@ namespace OniUtils
 
             EnsureSubstance(baseTable, list, saltTemplate, SodiumSulfateHash, SodiumSulfateColor, false, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, waterTemplate, MoltenSodiumSulfateHash, MoltenSodiumSulfateColor, true, Substance.SubstanceTexture.Thick, false);
+            EnsureSubstance(baseTable, list, gasTemplate, SodiumSulfateGasHash, SodiumSulfateGasColor, false, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, saltTemplate, SodiumSulfiteHash, SodiumSulfiteColor, false, Substance.SubstanceTexture.None, false);
+            EnsureSubstance(baseTable, list, waterTemplate, MoltenSodiumSulfiteHash, MoltenSodiumSulfiteColor, true, Substance.SubstanceTexture.Thick, false);
+            EnsureSubstance(baseTable, list, gasTemplate, SodiumSulfiteGasHash, SodiumSulfiteGasColor, false, Substance.SubstanceTexture.None, false);
         }
 
         private static void EnsureSubstance(
@@ -416,18 +447,27 @@ namespace OniUtils
                 1720f, 1f, 101.3f, 1.8f, 1661.15f, MoltenSodiumHydroxideId, 10000f, null,
                 0.1f, 0f, 0f, 0f, 0.30f, 0.10f, "Unbreathable");
 
-            // Sodium sulfate (inert solid, mp = 884 °C) + molten state
+            // Sodium sulfate (inert solid, mp = 884 °C) + molten (bp = 1429 °C) + gas
             AddIfMissing(SodiumSulfateId, Element.State.Solid, 0.90f, 0.55f, MolarMassNa2SO4,
                 298.15f, 1000f, 0f, 2664f, 0f, null, 1157.15f, MoltenSodiumSulfateId,
                 0f, 0f, 0f, 0f, 1f, 0.80f, "Other", 0.6f, 25);
             AddIfMissing(MoltenSodiumSulfateId, Element.State.Liquid, 1.39f, 0.50f, MolarMassNa2SO4,
-                1200f, 2060f, 0f, 2060f, 1157.15f, SodiumSulfateId, 1702.15f, null,
+                1200f, 2060f, 0f, 2060f, 1157.15f, SodiumSulfateId, 1702.15f, SodiumSulfateGasId,
                 0f, 55f, 0.05f, 0.05f, 0.70f, 0.80f, null);
+            AddIfMissing(SodiumSulfateGasId, Element.State.Gas, 0.85f, 0.03f, MolarMassNa2SO4,
+                1750f, 1f, 101.3f, 1.8f, 1702.15f, MoltenSodiumSulfateId, 10000f, null,
+                0.1f, 0f, 0f, 0f, 0.30f, 0.10f, "Unbreathable");
 
-            // Sodium sulfite (reducing solid; debris oxidizes in O2 -> Na2SO4)
+            // Sodium sulfite (reducing solid; debris oxidizes in O2 -> Na2SO4) + molten (500 °C) + gas (1300 °C)
             AddIfMissing(SodiumSulfiteId, Element.State.Solid, 0.86f, 0.45f, MolarMassNa2SO3,
-                298.15f, 1000f, 0f, 2633f, 0f, null, 773.15f, null,
+                298.15f, 1000f, 0f, 2633f, 0f, null, 773.15f, MoltenSodiumSulfiteId,
                 0f, 0f, 0f, 0f, 1f, 0.78f, "Other", 0.5f, 20);
+            AddIfMissing(MoltenSodiumSulfiteId, Element.State.Liquid, 1.25f, 0.45f, MolarMassNa2SO3,
+                820f, 2100f, 0f, 2100f, 773.15f, SodiumSulfiteId, 1573.15f, SodiumSulfiteGasId,
+                0f, 55f, 0.05f, 0.05f, 0.70f, 0.80f, null);
+            AddIfMissing(SodiumSulfiteGasId, Element.State.Gas, 0.78f, 0.03f, MolarMassNa2SO3,
+                1620f, 1f, 101.3f, 1.8f, 1573.15f, MoltenSodiumSulfiteId, 10000f, null,
+                0.1f, 0f, 0f, 0f, 0.30f, 0.10f, "Unbreathable");
         }
 
         internal static void RegisterCustomTags()
@@ -446,7 +486,10 @@ namespace OniUtils
             SodiumHydroxideGasTag = RegisterOneTag(map, SodiumHydroxideGasId, SodiumHydroxideGasHash);
             SodiumSulfateTag = RegisterOneTag(map, SodiumSulfateId, SodiumSulfateHash);
             MoltenSodiumSulfateTag = RegisterOneTag(map, MoltenSodiumSulfateId, MoltenSodiumSulfateHash);
+            SodiumSulfateGasTag = RegisterOneTag(map, SodiumSulfateGasId, SodiumSulfateGasHash);
             SodiumSulfiteTag = RegisterOneTag(map, SodiumSulfiteId, SodiumSulfiteHash);
+            MoltenSodiumSulfiteTag = RegisterOneTag(map, MoltenSodiumSulfiteId, MoltenSodiumSulfiteHash);
+            SodiumSulfiteGasTag = RegisterOneTag(map, SodiumSulfiteGasId, SodiumSulfiteGasHash);
 
             indicesReady = false;
             EnsureIndices();

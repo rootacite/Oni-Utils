@@ -1076,4 +1076,27 @@ namespace OniUtils
             DebugDupeSicknessPanel.Hide();
         }
     }
+
+    // Vanilla RadiationSickness sets recoveryEffect = "RadiationSicknessRecovery", which is missing from Db.effects.
+    // Guard Cure() so curing it (individually, via Cure All, or naturally) never throws a NullReferenceException.
+    [HarmonyPatch(typeof(SicknessInstance.StatesInstance), nameof(SicknessInstance.StatesInstance.Cure))]
+    public static class SicknessInstance_Cure_MissingRecoveryEffect_Patch
+    {
+        public static void Prefix(SicknessInstance.StatesInstance __instance)
+        {
+            if (__instance == null || __instance.master == null || __instance.master.modifier == null)
+            {
+                return;
+            }
+            string recoveryId = __instance.master.modifier.recoveryEffect;
+            if (!string.IsNullOrEmpty(recoveryId))
+            {
+                Db db = Db.Get();
+                if (db != null && db.effects != null && !db.effects.Exists(recoveryId))
+                {
+                    __instance.master.modifier.recoveryEffect = null;
+                }
+            }
+        }
+    }
 }

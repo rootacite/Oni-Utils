@@ -43,7 +43,7 @@ namespace OniUtils
         {
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_ACIDCORROSION.NAME", "强酸腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_ACIDCORROSION.TOOLTIP",
-                "这名复制人正浸泡在<b>硫酸</b>中，正在迅速受到腐蚀伤害。\n" +
+                "这名复制人所在格周围 3×3 范围内存在<b>硫酸</b>，正在迅速受到腐蚀伤害（每造成 1 点伤害消耗 1 千克硫酸）。\n" +
                 "穿戴<b>气压服</b>或<b>铅服</b>可免疫硫酸伤害。");
 
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_ACIDCORROSION.NAME", "被硫酸腐蚀");
@@ -100,7 +100,27 @@ namespace OniUtils
                         "dead_on_back",
                         "dead_on_back");
                 }
+                RegisterResourceInDbTable(db, AcidCorrosionDeath);
             }
+        }
+
+        // Db.Initialize calls CollectResources(Root, ResourceTable) before Postfix patches run,
+        // so custom Death resources must also be appended to ResourceTable for save deserialization.
+        public static void RegisterResourceInDbTable(Db db, Resource resource)
+        {
+            if (db == null || resource == null || resource.Guid == null || db.ResourceTable == null)
+            {
+                return;
+            }
+            for (int i = 0; i < db.ResourceTable.Count; i++)
+            {
+                Resource existing = db.ResourceTable[i];
+                if (existing != null && existing.Guid == resource.Guid)
+                {
+                    return;
+                }
+            }
+            db.ResourceTable.Add(resource);
         }
 
         public static bool CanAbsorbIntoLiquid(
@@ -366,12 +386,25 @@ namespace OniUtils
         private SuitEquipper suitEquipper = null;
 
         [MyCmpGet]
-        private OccupyArea occupyArea = null;
-
-        [MyCmpGet]
         private KSelectable selectable = null;
 
         private bool isCorroding;
+
+        private readonly List<int> acidCells = new List<int>(9);
+
+        // 3x3 offsets around rootCell, ordered center -> upper body -> orthogonal -> diagonal.
+        private static readonly CellOffset[] AcidSearchOffsets = new CellOffset[]
+        {
+            new CellOffset(0, 0),
+            new CellOffset(0, 1),
+            new CellOffset(-1, 0),
+            new CellOffset(1, 0),
+            new CellOffset(0, -1),
+            new CellOffset(-1, 1),
+            new CellOffset(1, 1),
+            new CellOffset(-1, -1),
+            new CellOffset(1, -1),
+        };
 
         public void Sim200ms(float dt)
         {
@@ -393,17 +426,38 @@ namespace OniUtils
                 return;
             }
 
-            bool inAcid = IsImmersedInSulfuricAcid();
+            float availMass = CollectSulfuricAcidCells(acidCells);
+            bool inAcid = availMass > 0.1f;
             SetCorroding(inAcid);
-            if (!inAcid)
+            if (!inAcid || health.State == Health.HealthState.Invincible)
             {
                 return;
+            }
+
+            // 1 HP damage consumes 1 kg SulfuricAcid.
+            float desiredDmg = SulfurChemistryHazards.AcidDamagePerSecond * dt;
+            float actualDmg = Mathf.Min(desiredDmg, Mathf.Min(availMass, health.hitPoints));
+            if (actualDmg <= 0.0001f)
+            {
+                return;
+            }
+
+            float remConsume = actualDmg;
+            ushort acidIdx = SulfurChemistryElements.SulfuricAcidIdx;
+            for (int i = 0; i < acidCells.Count && remConsume > 0.0001f; i++)
+            {
+                int c = acidCells[i];
+                if (Grid.ElementIdx[c] != acidIdx) continue;
+                float take = Mathf.Min(remConsume, Grid.Mass[c]);
+                if (take <= 0.0001f) continue;
+                SimMessages.ConsumeMass(c, SulfurChemistryElements.SulfuricAcidHash, take, 1);
+                remConsume -= take;
             }
 
             DeathCauseFix.Push(DeathCauseFix.CauseKind.AcidCorrosion, out DeathCauseFix.CauseKind prev);
             try
             {
-                health.Damage(SulfurChemistryHazards.AcidDamagePerSecond * dt);
+                health.Damage(actualDmg);
             }
             finally
             {
@@ -411,29 +465,27 @@ namespace OniUtils
             }
         }
 
-        private bool IsImmersedInSulfuricAcid()
+        private float CollectSulfuricAcidCells(List<int> outCells)
         {
+            outCells.Clear();
             int rootCell = Grid.PosToCell(gameObject);
             if (!Grid.IsValidCell(rootCell))
             {
-                return false;
+                return 0f;
             }
 
+            float total = 0f;
             ushort acidIdx = SulfurChemistryElements.SulfuricAcidIdx;
-            if (occupyArea != null && occupyArea.OccupiedCellsOffsets != null)
+            for (int i = 0; i < AcidSearchOffsets.Length; i++)
             {
-                for (int i = 0; i < occupyArea.OccupiedCellsOffsets.Length; i++)
+                int c = Grid.OffsetCell(rootCell, AcidSearchOffsets[i]);
+                if (Grid.IsValidCell(c) && Grid.ElementIdx[c] == acidIdx && Grid.Mass[c] > 0.1f)
                 {
-                    int c = Grid.OffsetCell(rootCell, occupyArea.OccupiedCellsOffsets[i]);
-                    if (Grid.IsValidCell(c) && Grid.ElementIdx[c] == acidIdx && Grid.Mass[c] > 0.1f)
-                    {
-                        return true;
-                    }
+                    outCells.Add(c);
+                    total += Grid.Mass[c];
                 }
-                return false;
             }
-
-            return Grid.ElementIdx[rootCell] == acidIdx && Grid.Mass[rootCell] > 0.1f;
+            return total;
         }
 
         private void SetCorroding(bool value)
@@ -484,9 +536,11 @@ namespace OniUtils
                 return;
             }
 
-            // SO2 irritates at the exact same rate as ChlorineGas (1f)
+            // SO2 / SO3 gas irritate at the exact same rate as ChlorineGas (1f)
             rates[SulfurChemistryElements.SulfurDioxideHash] = 1f;
-            // Weak/strong acids irritate like corrosive liquids (3f)
+            rates[SulfurChemistryElements.SulfurTrioxideHash] = 1f;
+            // Weak/strong acids and fuming liquid SO3 irritate like corrosive liquids (3f)
+            rates[SulfurChemistryElements.LiquidSulfurTrioxideHash] = 3f;
             rates[SulfurChemistryElements.SulfurousAcidHash] = 3f;
             rates[SulfurChemistryElements.SulfuricAcidHash] = 3f;
         }
@@ -625,6 +679,15 @@ namespace OniUtils
 
             Traverse.Create(__instance).Field("recentlyExhausted").SetValue(true);
             return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(Db), nameof(Db.Initialize))]
+    public static class Db_Initialize_SulfurChemistryHazards_Patch
+    {
+        public static void Postfix()
+        {
+            SulfurChemistryHazards.EnsureDbEntries();
         }
     }
 }

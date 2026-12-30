@@ -31,19 +31,19 @@ namespace OniUtils
         {
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_HCLCORROSION.NAME", "盐酸腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_HCLCORROSION.TOOLTIP",
-                "这名复制人正浸泡在<b>盐酸</b>中，正在迅速受到强酸腐蚀伤害。\n穿戴<b>气压服</b>或<b>铅服</b>可免疫。");
+                "这名复制人正浸泡在<b>盐酸</b>中，正在迅速受到强酸腐蚀伤害（每造成 1 点伤害消耗 1 千克盐酸）。\n穿戴<b>气压服</b>或<b>铅服</b>可免疫。");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_HCLCORROSION.NAME", "被盐酸腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_HCLCORROSION.DESCRIPTION", "{Target}在盐酸中被腐蚀殆尽。");
 
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_NAOHCORROSION.NAME", "强碱腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_NAOHCORROSION.TOOLTIP",
-                "这名复制人正浸泡在<b>氢氧化钠溶液</b>中，正在迅速受到强碱灼伤。\n穿戴<b>气压服</b>或<b>铅服</b>可免疫。");
+                "这名复制人正浸泡在<b>氢氧化钠溶液</b>中，正在迅速受到强碱灼伤（每造成 1 点伤害消耗 1 千克溶液）。\n穿戴<b>气压服</b>或<b>铅服</b>可免疫。");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_NAOHCORROSION.NAME", "被氢氧化钠溶液腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_NAOHCORROSION.DESCRIPTION", "{Target}在强碱溶液中被严重灼蚀。");
 
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_MOLTENNAOHCORROSION.NAME", "熔碱烧蚀");
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_MOLTENNAOHCORROSION.TOOLTIP",
-                "这名复制人正浸泡在<b>熔融氢氧化钠</b>中，正在遭到剧烈烧蚀。\n穿戴<b>气压服</b>或<b>铅服</b>可免疫。");
+                "这名复制人正浸泡在<b>熔融氢氧化钠</b>中，正在遭到剧烈烧蚀（每造成 1 点伤害消耗 1 千克熔融氢氧化钠）。\n穿戴<b>气压服</b>或<b>铅服</b>可免疫。");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_MOLTENNAOHCORROSION.NAME", "被熔融氢氧化钠烧蚀");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_MOLTENNAOHCORROSION.DESCRIPTION", "{Target}在熔融氢氧化钠中化为了残渣。");
         }
@@ -76,15 +76,19 @@ namespace OniUtils
 
         private static Death EnsureDeath(Db db, string id, string strPrefix)
         {
-            Death existing = db.Deaths.TryGet(id);
-            if (existing != null) return existing;
-            return new Death(
-                id,
-                db.Deaths,
-                Strings.Get(strPrefix + ".NAME"),
-                Strings.Get(strPrefix + ".DESCRIPTION"),
-                "dead_on_back",
-                "dead_on_back");
+            Death death = db.Deaths.TryGet(id);
+            if (death == null)
+            {
+                death = new Death(
+                    id,
+                    db.Deaths,
+                    Strings.Get(strPrefix + ".NAME"),
+                    Strings.Get(strPrefix + ".DESCRIPTION"),
+                    "dead_on_back",
+                    "dead_on_back");
+            }
+            SulfurChemistryHazards.RegisterResourceInDbTable(db, death);
+            return death;
         }
     }
 
@@ -100,6 +104,10 @@ namespace OniUtils
         private bool inNaOH;
         private bool inMoltenNaOH;
 
+        private readonly System.Collections.Generic.List<int> hclCells = new System.Collections.Generic.List<int>(4);
+        private readonly System.Collections.Generic.List<int> naohCells = new System.Collections.Generic.List<int>(4);
+        private readonly System.Collections.Generic.List<int> moltenCells = new System.Collections.Generic.List<int>(4);
+
         public void Sim200ms(float dt)
         {
             if (health == null || health.IsDefeated() || !ChlorAlkaliElements.EnsureIndices())
@@ -114,9 +122,12 @@ namespace OniUtils
                 return;
             }
 
-            bool hitHCl = false;
-            bool hitNaOH = false;
-            bool hitMolten = false;
+            hclCells.Clear();
+            naohCells.Clear();
+            moltenCells.Clear();
+            float hclMass = 0f;
+            float naohMass = 0f;
+            float moltenMass = 0f;
 
             int rootCell = Grid.PosToCell(gameObject);
             if (Grid.IsValidCell(rootCell))
@@ -132,34 +143,83 @@ namespace OniUtils
                         int c = Grid.OffsetCell(rootCell, occupyArea.OccupiedCellsOffsets[i]);
                         if (!Grid.IsValidCell(c) || Grid.Mass[c] <= 0.1f) continue;
                         ushort idx = Grid.ElementIdx[c];
-                        if (idx == hclIdx) hitHCl = true;
-                        else if (idx == naohIdx) hitNaOH = true;
-                        else if (idx == moltenIdx) hitMolten = true;
+                        if (idx == hclIdx) { hclCells.Add(c); hclMass += Grid.Mass[c]; }
+                        else if (idx == naohIdx) { naohCells.Add(c); naohMass += Grid.Mass[c]; }
+                        else if (idx == moltenIdx) { moltenCells.Add(c); moltenMass += Grid.Mass[c]; }
                     }
                 }
                 else if (Grid.Mass[rootCell] > 0.1f)
                 {
                     ushort idx = Grid.ElementIdx[rootCell];
-                    if (idx == hclIdx) hitHCl = true;
-                    else if (idx == naohIdx) hitNaOH = true;
-                    else if (idx == moltenIdx) hitMolten = true;
+                    if (idx == hclIdx) { hclCells.Add(rootCell); hclMass = Grid.Mass[rootCell]; }
+                    else if (idx == naohIdx) { naohCells.Add(rootCell); naohMass = Grid.Mass[rootCell]; }
+                    else if (idx == moltenIdx) { moltenCells.Add(rootCell); moltenMass = Grid.Mass[rootCell]; }
                 }
             }
 
+            bool hitHCl = hclMass > 0.1f;
+            bool hitNaOH = naohMass > 0.1f;
+            bool hitMolten = moltenMass > 0.1f;
             UpdateStatuses(hitHCl, hitNaOH, hitMolten);
-            if (!hitHCl && !hitNaOH && !hitMolten)
+            if ((!hitHCl && !hitNaOH && !hitMolten) || health.State == Health.HealthState.Invincible)
             {
                 return;
             }
 
-            DeathCauseFix.CauseKind cause = hitMolten
-                ? DeathCauseFix.CauseKind.MoltenNaOHCorrosion
-                : (hitNaOH ? DeathCauseFix.CauseKind.NaOHCorrosion : DeathCauseFix.CauseKind.HClCorrosion);
+            DeathCauseFix.CauseKind cause;
+            System.Collections.Generic.List<int> targetCells;
+            SimHashes targetHash;
+            ushort targetIdx;
+            float availMass;
+
+            if (hitMolten)
+            {
+                cause = DeathCauseFix.CauseKind.MoltenNaOHCorrosion;
+                targetCells = moltenCells;
+                targetHash = ChlorAlkaliElements.MoltenSodiumHydroxideHash;
+                targetIdx = ChlorAlkaliElements.MoltenSodiumHydroxideIdx;
+                availMass = moltenMass;
+            }
+            else if (hitNaOH)
+            {
+                cause = DeathCauseFix.CauseKind.NaOHCorrosion;
+                targetCells = naohCells;
+                targetHash = ChlorAlkaliElements.SodiumHydroxideSolutionHash;
+                targetIdx = ChlorAlkaliElements.SodiumHydroxideSolutionIdx;
+                availMass = naohMass;
+            }
+            else
+            {
+                cause = DeathCauseFix.CauseKind.HClCorrosion;
+                targetCells = hclCells;
+                targetHash = ChlorAlkaliElements.HydrochloricAcidHash;
+                targetIdx = ChlorAlkaliElements.HydrochloricAcidIdx;
+                availMass = hclMass;
+            }
+
+            // 1 HP damage consumes 1 kg corrosive liquid.
+            float desiredDmg = ChlorAlkaliHazards.CorrosiveDamagePerSecond * dt;
+            float actualDmg = Mathf.Min(desiredDmg, Mathf.Min(availMass, health.hitPoints));
+            if (actualDmg <= 0.0001f)
+            {
+                return;
+            }
+
+            float remConsume = actualDmg;
+            for (int i = 0; i < targetCells.Count && remConsume > 0.0001f; i++)
+            {
+                int c = targetCells[i];
+                if (Grid.ElementIdx[c] != targetIdx) continue;
+                float take = Mathf.Min(remConsume, Grid.Mass[c]);
+                if (take <= 0.0001f) continue;
+                SimMessages.ConsumeMass(c, targetHash, take, 1);
+                remConsume -= take;
+            }
 
             DeathCauseFix.Push(cause, out DeathCauseFix.CauseKind prev);
             try
             {
-                health.Damage(ChlorAlkaliHazards.CorrosiveDamagePerSecond * dt);
+                health.Damage(actualDmg);
             }
             finally
             {
