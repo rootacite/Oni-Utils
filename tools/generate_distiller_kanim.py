@@ -3,82 +3,109 @@
 Generate animated KAnim package (oniutils_distiller) for the 2x3 Distiller (蒸馏器).
 
 Inputs:
-  - /tmp/otl/gemini_generated_video_2_frames/frame_000001.png .. frame_000240.png
-      * Pure blue chroma background (~RGB 11, 121, 239)
-      * Frames 1..75   -> working_pre (startup: coil heats up, bubbles ramp, steam appears)
-      * Frames 76..240 -> working_loop (steady-state distillation)
-      * Reverse 75..1 (step 2) -> working_pst (cool-down back to idle 'on')
-  - /tmp/distiller_place_src.jpg (white lineart on black background -> 'place' silhouette)
+  - /tmp/otl/gemini_generated_video_5_frames/frame_000001.png .. frame_000240.png
+      * 1280x720 landscape, pure blue chroma background (~RGB 15, 108, 220)
+      * Mild horizontal drift (~0 -> +8 -> +5 px) and tiny 1-2px vertical wobble.
+        We stabilize every frame back into frame 1's exact coordinate system using
+        IRLS homography fit on 15 static hull landmarks (coarse-to-fine + sub-pixel
+        parabolic refinement directly against frame 1, zero drift).
+      * Frames 1..100   -> working_pre (startup: water heats, meter glows, begins boiling)
+      * Frames 101..240 -> working_loop (steady-state golden boiling distillation)
+      * Reverse 100..1 (step 2) -> working_pst (cool-down back to idle 'on')
+  - 'place' blueprint silhouette: generated from frame 1's keyed cutout via Sobel
+    edge + ink outline + outer silhouette extraction (matches ONI cyan/red tint).
 
 Output:
   - anim/assets/oniutils_distiller/oniutils_distiller_0.png (4096x4096 RGBA)
   - anim/assets/oniutils_distiller/oniutils_distiller_build.bytes (BILD v10)
   - anim/assets/oniutils_distiller/oniutils_distiller_anim.bytes (ANIM v5)
   - /tmp/distiller_kanim_preview.png (dark-checker tile-grid preview)
+  - /tmp/distiller_v5_stab_check.png (stabilization & glass chroma-key verification)
 """
 
-from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 import math
 import os
 from pathlib import Path
 import struct
 import sys
-from typing import Tuple
+from typing import List, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw
 
 REPO_ROOT = Path("/home/acite/projects/Oni-Utils")
-FRAMES_DIR = Path("/tmp/otl/gemini_generated_video_2_frames")
-PLACE_SRC_PATH = Path("/tmp/distiller_place_src.jpg")
+FRAMES_DIR = Path("/tmp/otl/gemini_generated_video_5_frames")
 OUT_NAME = "oniutils_distiller"
 OUT_DIR = REPO_ROOT / "anim" / "assets" / OUT_NAME
 PREVIEW_PATH = Path("/tmp/distiller_kanim_preview.png")
+STAB_CHECK_PATH = Path("/tmp/distiller_v5_stab_check.png")
 
 PIXELS_PER_TILE = 100
 BBOX_PER_PIXEL = 2.0
 
+SRC_W = 1280
+SRC_H = 720
 NUM_FRAMES = 240
-PRE_END = 75  # 1-based frames 1..75 are working_pre; 76..240 are working_loop
+PRE_END = 100  # 1-based frames 1..100 are working_pre; 101..240 are working_loop
 
-# Crop covering all 240 frames with padding for steam puff and AA edges
-CROP_BOX = (62, 98, 672, 1188)  # 610 x 1090
+# Stabilized chassis bounds in frame 1 (1280x720)
+CHASSIS_LEFT = 460
+CHASSIS_TOP = 48
+CHASSIS_RIGHT = 837
+CHASSIS_BOT = 683
+CHASSIS_W = CHASSIS_RIGHT - CHASSIS_LEFT  # 377
+CHASSIS_H = CHASSIS_BOT - CHASSIS_TOP     # 635
+CHASSIS_CX = (CHASSIS_LEFT + CHASSIS_RIGHT) * 0.5  # 648.5
+
+# Crop box inside stabilized frame 1 coordinates with clean padding around chassis
+CROP_BOX = (450, 38, 848, 694)  # 398 x 656 (aspect 0.6067)
 CROP_W = CROP_BOX[2] - CROP_BOX[0]
 CROP_H = CROP_BOX[3] - CROP_BOX[1]
 
-# Chassis reference box inside original 720x1280 frames
-CHASSIS_LEFT = 71
-CHASSIS_TOP = 108
-CHASSIS_RIGHT = 660
-CHASSIS_BOT = 1176
-CHASSIS_W = CHASSIS_RIGHT - CHASSIS_LEFT  # 589
-CHASSIS_H = CHASSIS_BOT - CHASSIS_TOP     # 1068
-CHASSIS_CX = (CHASSIS_LEFT + CHASSIS_RIGHT) * 0.5  # 365.5
-
-# Target 2x3 world size (matches 98% of 300px height -> 294px tall, ~162px wide)
+# Target 2x3 world size (98% of 300px height -> 294px tall, ~174.6px wide)
 WORLD_CHASSIS_H = 294.0
 WORLD_SCALE_PX = WORLD_CHASSIS_H / float(CHASSIS_H)
-WORLD_CHASSIS_W = CHASSIS_W * WORLD_SCALE_PX  # ~162.1 px
+WORLD_CHASSIS_W = CHASSIS_W * WORLD_SCALE_PX  # ~174.6 px
 
 SCALE = WORLD_SCALE_PX * BBOX_PER_PIXEL
 VIRT_FULL_W = CROP_W * SCALE
 VIRT_FULL_H = CROP_H * SCALE
 
-CROP_CX = (CROP_BOX[0] + CROP_BOX[2]) * 0.5  # 367.0
-CROP_CY = (CROP_BOX[1] + CROP_BOX[3]) * 0.5  # 643.0
+CROP_CX = (CROP_BOX[0] + CROP_BOX[2]) * 0.5  # 649.0
+CROP_CY = (CROP_BOX[1] + CROP_BOX[3]) * 0.5  # 366.0
 TX_BASE = (CROP_CX - CHASSIS_CX) * SCALE     # keeps chassis centered at x=0
 TY_BASE = -(CHASSIS_BOT - CROP_CY) * SCALE   # pins chassis feet at y=0
 
 # Atlas packing in 4096x4096: 22 cols x 11 rows = 242 slots (>= 240)
-# 22 * (184 + 2) = 4092 <= 4096; 11 * (329 + 2) = 3641; leaves 455px at bottom for place + ui
+# 22 * (184 + 2) = 4092 <= 4096; 11 * (304 + 2) = 3366; leaves 730px at bottom for place + ui
 FRAME_DST_W = 184
-FRAME_DST_H = 329
+FRAME_DST_H = 304  # 184 / 304 = 0.6053 ~= 398 / 656
 ATLAS_W = 4096
 ATLAS_H = 4096
 GUTTER = 2
 
-BG_COLOR_FALLBACK = np.array([11.2, 120.7, 239.1], dtype=np.float32)
+BG_COLOR_FALLBACK = np.array([15.0, 108.0, 220.0], dtype=np.float32)
+
+# 15 static outer-chassis landmarks in frame 1 (avoiding moving sight glass & dial needles)
+STAB_LANDMARKS = [
+    ("top_flange",  640, 145),
+    ("top_bend",    725, 100),
+    ("gauge_stem",  555, 212),
+    ("band_L",      510, 290),
+    ("band_M",      615, 285),
+    ("band_R",      775, 290),
+    ("hinge_top",   495, 360),
+    ("hinge_bot",   495, 480),
+    ("box_plug",    800, 415),
+    ("bot_band_L",  515, 535),
+    ("bot_band_R",  765, 535),
+    ("shelf_L",     490, 575),
+    ("shelf_R",     785, 575),
+    ("foot_L",      515, 660),
+    ("foot_R",      775, 660),
+]
+PATCH_HALF = 16
 
 
 def sdbm_lower(s: str) -> int:
@@ -211,22 +238,173 @@ def dilate4(mask: np.ndarray, steps: int = 1) -> np.ndarray:
     return out
 
 
-def remove_blue_bg(rgb_img: Image.Image) -> Image.Image:
+def to_gray(arr: np.ndarray) -> np.ndarray:
+    return 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+
+
+def match_landmark_subpixel(
+    ref_patch: np.ndarray,
+    tgt_g: np.ndarray,
+    cx: int,
+    cy: int,
+    init_dx: float,
+    init_dy: float,
+    search_coarse: int = 8,
+) -> Tuple[float, float, float]:
+    h, w = tgt_g.shape
+    ix = int(round(init_dx))
+    iy = int(round(init_dy))
+
+    best_e = 1e18
+    bx, by = ix, iy
+    for dy in range(iy - search_coarse, iy + search_coarse + 1, 2):
+        y0 = cy - PATCH_HALF + dy
+        y1 = cy + PATCH_HALF + dy
+        if y0 < 0 or y1 > h:
+            continue
+        for dx in range(ix - search_coarse, ix + search_coarse + 1, 2):
+            x0 = cx - PATCH_HALF + dx
+            x1 = cx + PATCH_HALF + dx
+            if x0 < 0 or x1 > w:
+                continue
+            e = float(np.mean(np.abs(tgt_g[y0:y1:2, x0:x1:2] - ref_patch[::2, ::2])))
+            if e < best_e:
+                best_e = e
+                bx, by = dx, dy
+
+    dx0, dx1 = bx - 2, bx + 2
+    dy0, dy1 = by - 2, by + 2
+    grid = np.full((5, 5), 1e9, dtype=np.float32)
+    best_e = 1e18
+    fx_i, fy_i = bx, by
+    for dy in range(dy0, dy1 + 1):
+        y0 = cy - PATCH_HALF + dy
+        y1 = cy + PATCH_HALF + dy
+        if y0 < 0 or y1 > h:
+            continue
+        for dx in range(dx0, dx1 + 1):
+            x0 = cx - PATCH_HALF + dx
+            x1 = cx + PATCH_HALF + dx
+            if x0 < 0 or x1 > w:
+                continue
+            e = float(np.mean(np.abs(tgt_g[y0:y1, x0:x1] - ref_patch)))
+            grid[dy - dy0, dx - dx0] = e
+            if e < best_e:
+                best_e = e
+                fx_i, fy_i = dx, dy
+
+    gi, gj = fy_i - dy0, fx_i - dx0
+    fx, fy = float(fx_i), float(fy_i)
+    if 0 < gj < 4:
+        l, c, r = grid[gi, gj - 1], grid[gi, gj], grid[gi, gj + 1]
+        denom = l - 2.0 * c + r
+        if abs(denom) > 1e-4:
+            fx += float(np.clip(0.5 * (l - r) / denom, -0.5, 0.5))
+    if 0 < gi < 4:
+        u, c, b = grid[gi - 1, gj], grid[gi, gj], grid[gi + 1, gj]
+        denom = u - 2.0 * c + b
+        if abs(denom) > 1e-4:
+            fy += float(np.clip(0.5 * (u - b) / denom, -0.5, 0.5))
+    return fx, fy, best_e
+
+
+def solve_homography_irls(
+    src_pts: np.ndarray,
+    dst_pts: np.ndarray,
+    base_weights: np.ndarray,
+    iters: int = 5,
+) -> Tuple[np.ndarray, np.ndarray]:
+    n = len(src_pts)
+    w = base_weights.copy()
+    H = np.eye(3, dtype=np.float64)
+    err = np.zeros(n, dtype=np.float64)
+    for _ in range(iters):
+        A = []
+        b = []
+        for i in range(n):
+            x, y = src_pts[i]
+            u, v = dst_pts[i]
+            wi = math.sqrt(max(w[i], 1e-6))
+            A.append([wi * x, wi * y, wi, 0.0, 0.0, 0.0, -wi * u * x, -wi * u * y])
+            b.append(wi * u)
+            A.append([0.0, 0.0, 0.0, wi * x, wi * y, wi, -wi * v * x, -wi * v * y])
+            b.append(wi * v)
+        h_vec, *_ = np.linalg.lstsq(np.array(A, dtype=np.float64), np.array(b, dtype=np.float64), rcond=None)
+        H = np.append(h_vec, 1.0).reshape(3, 3)
+        ph = np.column_stack([src_pts, np.ones(n)])
+        pred = (H @ ph.T).T
+        pred = pred[:, :2] / pred[:, 2:3]
+        err = np.hypot(dst_pts[:, 0] - pred[:, 0], dst_pts[:, 1] - pred[:, 1])
+        w = base_weights * np.where(err < 1.2, 1.0, 1.2 / np.maximum(err, 1e-6))
+    return H, err
+
+
+def compute_all_homographies() -> List[np.ndarray]:
+    print(f"Tracking {len(STAB_LANDMARKS)} static hull landmarks across {NUM_FRAMES} frames...")
+    arr0 = np.array(Image.open(FRAMES_DIR / "frame_000001.png").convert("RGB"), dtype=np.float32)
+    g0 = to_gray(arr0)
+    ref_patches = [
+        g0[cy - PATCH_HALF : cy + PATCH_HALF, cx - PATCH_HALF : cx + PATCH_HALF]
+        for _, cx, cy in STAB_LANDMARKS
+    ]
+    src_pts = np.array([(x, y) for _, x, y in STAB_LANDMARKS], dtype=np.float64)
+
+    Hs = [np.eye(3, dtype=np.float64)]
+    prev_H = np.eye(3, dtype=np.float64)
+    mean_errs = []
+    worst = (1, 0.0)
+    peak = 0.0
+
+    for idx in range(1, NUM_FRAMES):
+        arr = np.array(Image.open(FRAMES_DIR / f"frame_{idx + 1:06d}.png").convert("RGB"), dtype=np.float32)
+        gi = to_gray(arr)
+        ph = np.column_stack([src_pts, np.ones(len(src_pts))])
+        pred = (prev_H @ ph.T).T
+        pred = pred[:, :2] / pred[:, 2:3]
+
+        dst_pts = np.zeros_like(src_pts)
+        base_w = np.ones(len(src_pts), dtype=np.float64)
+        for k, (_, cx, cy) in enumerate(STAB_LANDMARKS):
+            ix = pred[k, 0] - cx
+            iy = pred[k, 1] - cy
+            fx, fy, e = match_landmark_subpixel(ref_patches[k], gi, cx, cy, ix, iy, search_coarse=8)
+            dst_pts[k] = (cx + fx, cy + fy)
+            if e > 25.0:
+                base_w[k] = 0.05
+
+        H, err = solve_homography_irls(src_pts, dst_pts, base_w)
+        Hs.append(H)
+        prev_H = H
+        me = float(np.mean(err))
+        mx = float(np.max(err))
+        mean_errs.append(me)
+        peak = max(peak, mx)
+        if me > worst[1]:
+            worst = (idx + 1, me)
+
+    print(
+        f"[OK] Homographies computed: avg_mean_err={np.mean(mean_errs):.2f}px, "
+        f"max_mean_err={worst[1]:.2f}px (f{worst[0]}), peak_pt={peak:.2f}px"
+    )
+    return Hs
+
+
+def remove_blue_bg(rgb_img: Image.Image) -> np.ndarray:
     """
-    Closed-form blue-screen matting against per-frame sampled blue background (~11, 121, 239):
-      - Pure background (including enclosed gaps between pipes/cables/legs) -> alpha 0
-      - Translucent steam puffs & anti-aliased edges -> exact neutral alpha + color decontamination
-      - Opaque building materials (olive, brass, rust, grey, orange glow, black ink) -> alpha 255
+    Closed-form blue-screen matting against per-frame sampled blue background (~15, 108, 220):
+      - Pure background (including enclosed gaps between legs/cables/pipes) -> alpha 0
+      - Anti-aliased edges -> exact neutral alpha + closed-form color decontamination
+      - Opaque building materials (olive, brass, steel, cool glass water, dial, glow) -> alpha 255
     """
     arr = np.array(rgb_img.convert("RGB"), dtype=np.float32)
     h, w, _ = arr.shape
 
-    # Sample background color robustly from the 4 border strips of the crop
     border_samples = np.concatenate([
+        arr[:8, :8, :].reshape(-1, 3),
+        arr[:8, -8:, :].reshape(-1, 3),
+        arr[-8:, :8, :].reshape(-1, 3),
+        arr[-8:, -8:, :].reshape(-1, 3),
         arr[:4, :, :].reshape(-1, 3),
-        arr[-4:, :, :].reshape(-1, 3),
-        arr[:, :4, :].reshape(-1, 3),
-        arr[:, -4:, :].reshape(-1, 3),
     ], axis=0)
     b_dom = border_samples[:, 2] - np.maximum(border_samples[:, 0], border_samples[:, 1])
     pure_samples = border_samples[b_dom > 80.0]
@@ -237,86 +415,114 @@ def remove_blue_bg(rgb_img: Image.Image) -> Image.Image:
     b_excess = b - max_rg
     dist = np.sqrt((r - bg[0]) ** 2 + (g - bg[1]) ** 2 + (b - bg[2]) ** 2)
 
-    # Pure background pixels anywhere (also catches interior gaps between cables/pipes/legs)
-    is_pure_bg = (dist <= 20.0) | ((b_excess >= 95.0) & (r <= bg[0] + 22.0) & (g <= bg[1] + 20.0))
+    is_pure_bg = (dist <= 22.0) | ((b_excess >= 90.0) & (r <= bg[0] + 24.0) & (g <= bg[1] + 22.0))
 
-    # Any pixel with meaningful blue dominance is a matte/transition candidate
-    # Lower blue floor (49.0) catches dark AA blue slivers between crossed black cables
     bg_br = max(1.0, float(bg[2] - bg[0]))
     soft_alpha = np.clip(1.0 - (b - r) / bg_br, 0.0, 1.0)
-    # Dark blue bleed (black ink blended over blue screen) matches ratio g/b ~= bg_g/bg_b
-    is_dark_blue_edge = (b_excess > 14.0) & (r < 42.0) & (b > 45.0)
+    is_dark_blue_edge = (b_excess > 14.0) & (r < 48.0) & (b > 48.0)
     dark_alpha = np.clip(1.0 - (b - max_rg) / max(1.0, float(bg[2] - max(bg[0], bg[1]))), 0.0, 1.0)
 
-    is_blue_mix = (b_excess > 14.0) & (b > 49.0)
+    is_blue_mix = (b_excess > 14.0) & (b > 52.0)
     fringe = dilate4(is_pure_bg, steps=2) & (~is_pure_bg)
-    use_matte = is_blue_mix | (fringe & (b_excess > 4.0))
+    use_matte = is_blue_mix | (fringe & (b_excess > 5.0))
 
     alpha = np.ones((h, w), dtype=np.float32)
     alpha = np.where(use_matte, soft_alpha, alpha)
     alpha = np.where(is_dark_blue_edge, np.minimum(alpha, dark_alpha), alpha)
     alpha = np.where(is_pure_bg, 0.0, alpha)
 
-    # Crush tiny video compression ghosts around pure blue
     alpha = np.where(alpha < 0.045, 0.0, alpha)
     alpha = np.where(alpha > 0.96, 1.0, alpha)
 
-    # Closed-form background decontamination on semi-transparent pixels
     decontam_mask = (alpha > 0.0) & (alpha < 1.0)
     denom = np.maximum(alpha, 0.08)[:, :, None]
     fg_rgb = (arr - (1.0 - alpha[:, :, None]) * bg[None, None, :]) / denom
     out_rgb = np.where(decontam_mask[:, :, None], np.clip(fg_rgb, 0.0, 255.0), arr)
 
-    # Translucent steam puffs over blue screen suffer magenta G-dip after decontamination;
-    # lift them back to clean fluffy warm-white vapor without touching the orange pipe glow.
-    is_steam_puff = decontam_mask & (b_excess > 14.0) & (b > 170.0) & (r > 48.0)
-    steam_a = np.clip((r - bg[0]) / max(1.0, 232.0 - bg[0]), 0.0, 1.0)
-    steam_a = np.where(steam_a < 0.045, 0.0, steam_a)
-    alpha = np.where(is_steam_puff, steam_a, alpha)
-    # Neutral fluffy white steam (tiny warm touch)
-    out_rgb[:, :, 0] = np.where(is_steam_puff, 242.0, out_rgb[:, :, 0])
-    out_rgb[:, :, 1] = np.where(is_steam_puff, 240.0, out_rgb[:, :, 1])
-    out_rgb[:, :, 2] = np.where(is_steam_puff, 236.0, out_rgb[:, :, 2])
-
-    # Final gentle blue despill strictly on foreground edge pixels touching transparency
     edge_fg = dilate4(alpha == 0.0, steps=2) & (alpha > 0.0)
     out_b = out_rgb[:, :, 2]
     out_max_rg = np.maximum(out_rgb[:, :, 0], out_rgb[:, :, 1])
     out_rgb[:, :, 2] = np.where(edge_fg & (out_b > out_max_rg + 6.0), out_max_rg + 6.0, out_b)
 
-    # Zero RGB where fully transparent for clean PNG compression & bilinear filtering
     out_rgb = np.where((alpha > 0.0)[:, :, None], out_rgb, 0.0)
 
-    rgba = np.empty((h, w, 4), dtype=np.uint8)
-    rgba[:, :, :3] = np.round(np.clip(out_rgb, 0.0, 255.0)).astype(np.uint8)
-    rgba[:, :, 3] = np.round(np.clip(alpha * 255.0, 0.0, 255.0)).astype(np.uint8)
-    return Image.fromarray(rgba, mode="RGBA")
+    rgba = np.empty((h, w, 4), dtype=np.float32)
+    rgba[:, :, :3] = np.clip(out_rgb, 0.0, 255.0)
+    rgba[:, :, 3] = np.clip(alpha * 255.0, 0.0, 255.0)
+    return rgba
 
 
-def remove_black_bg_silhouette(src_path: Path, dst_h: int) -> Tuple[Image.Image, float, float]:
+def warp_rgba_perspective(src_rgba: np.ndarray, H: np.ndarray) -> np.ndarray:
     """
-    Convert black-background white lineart into a clean white-on-transparent 'place' sprite
-    matching oniutils_germfilter's blueprint style (ONT tints it cyan/red dynamically).
+    Warp premultiplied RGBA into frame 1's coordinate space using PIL's PERSPECTIVE
+    transform, then un-premultiply cleanly for zero dark edge haloing.
     """
-    src = Image.open(src_path).convert("RGB")
-    arr = np.array(src, dtype=np.float32)
-    lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+    a = src_rgba[:, :, 3:4] / 255.0
+    pm = np.empty((SRC_H, SRC_W, 4), dtype=np.uint8)
+    pm[:, :, :3] = np.round(np.clip(src_rgba[:, :, :3] * a, 0.0, 255.0)).astype(np.uint8)
+    pm[:, :, 3] = np.round(np.clip(src_rgba[:, :, 3], 0.0, 255.0)).astype(np.uint8)
 
-    # Tight crop to visible lines
-    ys, xs = np.where(lum > 35.0)
-    pad = 6
+    coeffs = (
+        float(H[0, 0]), float(H[0, 1]), float(H[0, 2]),
+        float(H[1, 0]), float(H[1, 1]), float(H[1, 2]),
+        float(H[2, 0]), float(H[2, 1]),
+    )
+    warped_pm = np.array(
+        Image.fromarray(pm, mode="RGBA").transform(
+            (SRC_W, SRC_H),
+            Image.Transform.PERSPECTIVE,
+            coeffs,
+            resample=Image.Resampling.BICUBIC,
+        ),
+        dtype=np.float32,
+    )
+
+    wa = warped_pm[:, :, 3]
+    out = np.zeros((SRC_H, SRC_W, 4), dtype=np.float32)
+    nz = wa > 1.0
+    denom = np.maximum(wa / 255.0, 1.0 / 255.0)
+    out[:, :, 0] = np.where(nz, np.clip(warped_pm[:, :, 0] / denom, 0.0, 255.0), 0.0)
+    out[:, :, 1] = np.where(nz, np.clip(warped_pm[:, :, 1] / denom, 0.0, 255.0), 0.0)
+    out[:, :, 2] = np.where(nz, np.clip(warped_pm[:, :, 2] / denom, 0.0, 255.0), 0.0)
+    out[:, :, 3] = np.where(nz, np.clip(wa, 0.0, 255.0), 0.0)
+    return np.round(np.clip(out, 0.0, 255.0)).astype(np.uint8)
+
+
+def generate_blueprint_place(ref_crop_rgba: np.ndarray, dst_h: int) -> Tuple[Image.Image, float, float]:
+    """
+    Generate a clean white-on-transparent blueprint lineart 'place' sprite directly
+    from frame 1's keyed cutout using Sobel gradient + ink outline + outer silhouette.
+    """
+    rgb = ref_crop_rgba[:, :, :3].astype(np.float32)
+    alpha = ref_crop_rgba[:, :, 3].astype(np.float32) / 255.0
+    lum = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+
+    p = np.pad(lum, 1, mode="edge")
+    gx = (p[:-2, 2:] + 2.0 * p[1:-1, 2:] + p[2:, 2:]) - (p[:-2, :-2] + 2.0 * p[1:-1, :-2] + p[2:, :-2])
+    gy = (p[2:, :-2] + 2.0 * p[2:, 1:-1] + p[2:, 2:]) - (p[:-2, :-2] + 2.0 * p[:-2, 1:-1] + p[:-2, 2:])
+    grad = np.hypot(gx, gy)
+
+    ink = np.clip((75.0 - lum) / 55.0, 0.0, 1.0) * alpha
+
+    ap = np.pad(alpha, 1, mode="constant")
+    agx = (ap[:-2, 2:] + 2.0 * ap[1:-1, 2:] + ap[2:, 2:]) - (ap[:-2, :-2] + 2.0 * ap[1:-1, :-2] + ap[2:, :-2])
+    agy = (ap[2:, :-2] + 2.0 * ap[2:, 1:-1] + ap[2:, 2:]) - (ap[:-2, :-2] + 2.0 * ap[:-2, 1:-1] + ap[:-2, 2:])
+    outer = np.clip(np.hypot(agx, agy) * 0.6, 0.0, 1.0)
+
+    edge_line = np.clip((grad - 42.0) / 140.0, 0.0, 1.0) * alpha
+    line_a = np.maximum.reduce([edge_line * 0.95, ink * 0.85, outer * 1.0])
+    line_a = np.maximum(line_a, alpha * 0.14)
+
+    ys, xs = np.where(alpha > 0.1)
+    pad = 4
     y0 = max(0, int(ys.min()) - pad)
-    y1 = min(arr.shape[0], int(ys.max()) + 1 + pad)
+    y1 = min(alpha.shape[0], int(ys.max()) + 1 + pad)
     x0 = max(0, int(xs.min()) - pad)
-    x1 = min(arr.shape[1], int(xs.max()) + 1 + pad)
-    lum_crop = lum[y0:y1, x0:x1]
+    x1 = min(alpha.shape[1], int(xs.max()) + 1 + pad)
+    la = line_a[y0:y1, x0:x1]
 
-    # Map luminance smoothly to alpha (0 below 14, 1 above 190, slight gamma boost for thin hatching)
-    alpha_f = np.clip((lum_crop - 14.0) / (190.0 - 14.0), 0.0, 1.0)
-    alpha_f = np.where(alpha_f > 0.0, np.power(alpha_f, 0.85), 0.0)
-    alpha_u8 = np.round(alpha_f * 255.0).astype(np.uint8)
-
-    rgba = np.zeros((lum_crop.shape[0], lum_crop.shape[1], 4), dtype=np.uint8)
+    rgba = np.zeros((la.shape[0], la.shape[1], 4), dtype=np.uint8)
+    alpha_u8 = np.round(np.clip(la * 255.0, 0.0, 255.0)).astype(np.uint8)
     nz = alpha_u8 > 0
     rgba[nz, 0] = 255
     rgba[nz, 1] = 255
@@ -324,18 +530,30 @@ def remove_black_bg_silhouette(src_path: Path, dst_h: int) -> Tuple[Image.Image,
     rgba[:, :, 3] = alpha_u8
 
     img = Image.fromarray(rgba, mode="RGBA")
-    # Preserve aspect ratio, pin virtual height to WORLD_CHASSIS_H (294.0 px)
     world_h = WORLD_CHASSIS_H
     world_w = world_h * (img.width / float(img.height))
     dst_w = max(1, int(round(dst_h * (img.width / float(img.height)))))
     return img.resize((dst_w, dst_h), Image.Resampling.LANCZOS), world_w, world_h
 
 
-def process_one_frame(idx: int) -> Tuple[int, bytes]:
-    fp = FRAMES_DIR / f"frame_{idx + 1:06d}.png"
-    img = Image.open(fp).crop(CROP_BOX)
-    keyed = remove_blue_bg(img)
-    resized = keyed.resize((FRAME_DST_W, FRAME_DST_H), Image.Resampling.LANCZOS)
+_WORKER_REF_RGBA = None
+
+
+def _init_worker(ref_bytes: bytes) -> None:
+    global _WORKER_REF_RGBA
+    _WORKER_REF_RGBA = np.frombuffer(ref_bytes, dtype=np.float32).reshape((SRC_H, SRC_W, 4))
+
+
+def process_one_frame(args: Tuple[int, np.ndarray]) -> Tuple[int, bytes]:
+    idx, H = args
+    if idx == 0:
+        warped_u8 = np.round(np.clip(_WORKER_REF_RGBA, 0.0, 255.0)).astype(np.uint8)
+    else:
+        fp = FRAMES_DIR / f"frame_{idx + 1:06d}.png"
+        keyed = remove_blue_bg(Image.open(fp))
+        warped_u8 = warp_rgba_perspective(keyed, H)
+    cropped = Image.fromarray(warped_u8, mode="RGBA").crop(CROP_BOX)
+    resized = cropped.resize((FRAME_DST_W, FRAME_DST_H), Image.Resampling.LANCZOS)
     return idx, resized.tobytes()
 
 
@@ -348,14 +566,23 @@ def make_checker(w: int, h: int, sq: int = 16) -> Image.Image:
     return Image.fromarray(img, mode="RGBA")
 
 
-def draw_panel(sheet: Image.Image, draw: ImageDraw.ImageDraw, ox: int, floor_y: int, sprite: Image.Image, is_place: bool, place_w: float, place_h: float, label: str):
+def draw_panel(
+    sheet: Image.Image,
+    draw: ImageDraw.ImageDraw,
+    ox: int,
+    floor_y: int,
+    sprite: Image.Image,
+    is_place: bool,
+    place_w: float,
+    place_h: float,
+    label: str,
+) -> None:
     gw = 2 * PIXELS_PER_TILE
     gh = 3 * PIXELS_PER_TILE
     cx = ox + gw // 2
 
     if is_place:
         scaled = sprite.resize((max(1, int(round(place_w))), max(1, int(round(place_h)))), Image.Resampling.LANCZOS)
-        # Tint light cyan like ONI placement ghost
         tint = Image.new("RGBA", scaled.size, (120, 220, 255, 255))
         tinted = Image.composite(tint, Image.new("RGBA", scaled.size, (0, 0, 0, 0)), scaled.split()[3])
         px = cx - scaled.width // 2
@@ -371,7 +598,6 @@ def draw_panel(sheet: Image.Image, draw: ImageDraw.ImageDraw, ox: int, floor_y: 
         py = floor_y + ty_px - vh // 2
         sheet.alpha_composite(scaled, (px, py))
 
-    # Draw 2x3 tile grid
     for i in range(3):
         x = ox + i * PIXELS_PER_TILE
         draw.line([(x, floor_y - gh), (x, floor_y)], fill=(120, 210, 255, 140), width=1)
@@ -386,22 +612,45 @@ def main() -> int:
     if not FRAMES_DIR.exists():
         print(f"ERROR: Frames directory missing: {FRAMES_DIR}", file=sys.stderr)
         return 1
-    if not PLACE_SRC_PATH.exists():
-        print(f"ERROR: Place silhouette missing: {PLACE_SRC_PATH}", file=sys.stderr)
-        return 1
 
-    print(f"Processing {NUM_FRAMES} frames ({FRAME_DST_W}x{FRAME_DST_H}) from {FRAMES_DIR}...")
+    Hs = compute_all_homographies()
+
+    ref_rgba = remove_blue_bg(Image.open(FRAMES_DIR / "frame_000001.png"))
+    ref_bytes = ref_rgba.tobytes()
+
+    print(f"Keying, stabilizing & packing {NUM_FRAMES} frames ({FRAME_DST_W}x{FRAME_DST_H})...")
     workers = min(20, max(1, (os.cpu_count() or 4) - 2))
     frame_images = [None] * NUM_FRAMES
-    with ProcessPoolExecutor(max_workers=workers) as pool:
-        for idx, raw in pool.map(process_one_frame, range(NUM_FRAMES), chunksize=8):
+    with ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=(ref_bytes,)) as pool:
+        tasks = [(i, Hs[i]) for i in range(NUM_FRAMES)]
+        for idx, raw in pool.map(process_one_frame, tasks, chunksize=8):
             frame_images[idx] = Image.frombytes("RGBA", (FRAME_DST_W, FRAME_DST_H), raw)
 
-    # Build 'place' silhouette (stored at ~430px tall -> ~1.46x world res inside remaining 455px strip)
-    place_img, place_world_w, place_world_h = remove_black_bg_silhouette(PLACE_SRC_PATH, dst_h=430)
+    # Verification strip: blend f1 + f150 (peak drift), f1 right cable loop, f1 glass cutout
+    ref_u8 = np.round(np.clip(ref_rgba, 0.0, 255.0)).astype(np.uint8)
+    stab_bg = make_checker(184 * 2 + 240, 324, sq=16)
+    stab_dr = ImageDraw.Draw(stab_bg)
+    f1_c = np.array(frame_images[0], dtype=np.float32)
+    f150_c = np.array(frame_images[149], dtype=np.float32)
+    blend_u8 = np.round(0.5 * f1_c + 0.5 * f150_c).astype(np.uint8)
+    stab_bg.alpha_composite(Image.fromarray(blend_u8, mode="RGBA"), (0, 0))
+    stab_dr.text((4, 308), "blend f1 + f150 (stab)", fill=(255, 255, 0, 255))
 
-    # Build crisp 'ui' icon from frame 0 keyed cutout (full color)
-    ui_full = remove_blue_bg(Image.open(FRAMES_DIR / "frame_000001.png").crop(CROP_BOX))
+    cable_zoom = Image.fromarray(ref_u8[300:520, 740:848], mode="RGBA").resize((160, 290), Image.Resampling.NEAREST)
+    stab_bg.alpha_composite(cable_zoom, (196, 8))
+    stab_dr.text((196, 308), "f1 right cable", fill=(255, 255, 0, 255))
+
+    glass_zoom = Image.fromarray(ref_u8[310:490, 550:730], mode="RGBA").resize((220, 220), Image.Resampling.LANCZOS)
+    stab_bg.alpha_composite(glass_zoom, (378, 44))
+    stab_dr.text((382, 308), "f1 glass (cool water)", fill=(255, 255, 0, 255))
+    stab_bg.save(STAB_CHECK_PATH)
+
+    # Build 'place' blueprint silhouette from frame 1 keyed cutout
+    ref_crop_u8 = ref_u8[CROP_BOX[1]:CROP_BOX[3], CROP_BOX[0]:CROP_BOX[2]]
+    place_img, place_world_w, place_world_h = generate_blueprint_place(ref_crop_u8, dst_h=430)
+
+    # Build crisp 'ui' icon from frame 1 keyed cutout (full color)
+    ui_full = Image.fromarray(ref_crop_u8, mode="RGBA")
     ui_bbox = ui_full.split()[3].getbbox()
     ui_tight = ui_full.crop(ui_bbox)
     ui_scale = min(140.0 / ui_tight.width, 140.0 / ui_tight.height)
@@ -411,7 +660,7 @@ def main() -> int:
     )
 
     cell_w = FRAME_DST_W + GUTTER  # 186
-    cell_h = FRAME_DST_H + GUTTER  # 331
+    cell_h = FRAME_DST_H + GUTTER  # 306
     cols = ATLAS_W // cell_w       # 22
     rows = (NUM_FRAMES + cols - 1) // cols  # 11
     assert cols * rows >= NUM_FRAMES
@@ -514,10 +763,6 @@ def main() -> int:
         )
 
     def make_body_clip(name: str, seq: list) -> dict:
-        """
-        Build a body animation clip with floor-pinned Y-axis squash & stretch:
-        seq is list of (frame_idx, dy_scale).
-        """
         frames = []
         for fi, dy_scale in seq:
             sy = 1.0 + dy_scale
@@ -559,21 +804,21 @@ def main() -> int:
             }],
         }
 
-    pre_indices = list(range(0, PRE_END))                 # frames 1..75 (75 frames)
-    loop_indices = list(range(PRE_END, NUM_FRAMES))       # frames 76..240 (165 frames)
-    pst_indices = list(range(PRE_END - 1, -1, -2))        # reverse 75..1 step 2 (38 frames)
+    pre_indices = list(range(0, PRE_END))                 # frames 1..100 (100 frames)
+    loop_indices = list(range(PRE_END, NUM_FRAMES))       # frames 101..240 (140 frames)
+    pst_indices = list(range(PRE_END - 1, -1, -2))        # reverse 100..1 step 2 (50 frames)
 
-    # Floor-pinned Y-axis breathing matching oniutils_germfilter (+-3.2%, 4 cycles/loop)
+    # Floor-pinned Y-axis breathing matching oniutils_germfilter
     pre_seq = []
     for k, fi in enumerate(pre_indices):
         env = k / float(max(1, len(pre_indices) - 1))
-        dy_scale = 0.024 * env * math.sin(2.0 * math.pi * 1.5 * env)
+        dy_scale = 0.024 * env * math.sin(2.0 * math.pi * 2.0 * env)
         pre_seq.append((fi, dy_scale))
 
     loop_seq = []
     for k, fi in enumerate(loop_indices):
         phase = k / float(len(loop_indices))
-        dy_scale = 0.032 * math.sin(2.0 * math.pi * 4.0 * phase)
+        dy_scale = 0.032 * math.sin(2.0 * math.pi * 3.0 * phase)
         loop_seq.append((fi, dy_scale))
 
     pst_seq = []
@@ -642,10 +887,10 @@ def main() -> int:
     draw = ImageDraw.Draw(sheet)
 
     draw_panel(sheet, draw, pad + (panel_w + pad) * 0, floor_y, frame_images[0], False, 0, 0, "frame 1 (off/on)")
-    draw_panel(sheet, draw, pad + (panel_w + pad) * 1, floor_y, frame_images[74], False, 0, 0, "frame 75 (pre end)")
-    draw_panel(sheet, draw, pad + (panel_w + pad) * 2, floor_y, frame_images[149], False, 0, 0, "frame 150 (loop)")
-    draw_panel(sheet, draw, pad + (panel_w + pad) * 3, floor_y, frame_images[239], False, 0, 0, "frame 240 (end)")
-    draw_panel(sheet, draw, pad + (panel_w + pad) * 4, floor_y, place_img, True, place_world_w, place_world_h, "place (cyan tint)")
+    draw_panel(sheet, draw, pad + (panel_w + pad) * 1, floor_y, frame_images[49], False, 0, 0, "frame 50 (heating)")
+    draw_panel(sheet, draw, pad + (panel_w + pad) * 2, floor_y, frame_images[99], False, 0, 0, "frame 100 (pre end)")
+    draw_panel(sheet, draw, pad + (panel_w + pad) * 3, floor_y, frame_images[239], False, 0, 0, "frame 240 (loop end)")
+    draw_panel(sheet, draw, pad + (panel_w + pad) * 4, floor_y, place_img, True, place_world_w, place_world_h, "place (auto edge)")
 
     ux = pad + (panel_w + pad) * 5 + (160 - ui_img.width) // 2
     uy = floor_y - 150 - ui_img.height // 2
@@ -654,9 +899,12 @@ def main() -> int:
     draw.text((pad + (panel_w + pad) * 5, floor_y + 10), f"ui {ui_img.width}x{ui_img.height}", fill=(240, 235, 200, 255))
 
     sheet.save(PREVIEW_PATH)
-    print(f"[OK] {OUT_NAME}: atlas={ATLAS_W}x{ATLAS_H}, body={NUM_FRAMES}x({FRAME_DST_W}x{FRAME_DST_H}), place={place_img.size} (world {place_world_w:.1f}x{place_world_h:.1f}), ui={ui_img.size}")
+    print(
+        f"[OK] {OUT_NAME}: atlas={ATLAS_W}x{ATLAS_H}, body={NUM_FRAMES}x({FRAME_DST_W}x{FRAME_DST_H}), "
+        f"place={place_img.size} (world {place_world_w:.1f}x{place_world_h:.1f}), ui={ui_img.size}"
+    )
     print(f"[OK] Clips: pre={len(pre_indices)}, loop={len(loop_indices)}, pst={len(pst_indices)}, total_frames={total_frames}")
-    print(f"[OK] Preview saved to {PREVIEW_PATH}")
+    print(f"[OK] Previews saved to {PREVIEW_PATH} and {STAB_CHECK_PATH}")
     return 0
 
 

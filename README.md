@@ -116,10 +116,10 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Bugfix** | Accurate Hit-Point Death Causes (`Overheating`, `Frozen`, `HitByHighEnergyParticle`, `Explosion`, `Combat`, `Generic`) | `DeathCauseFixPatch.cs` |
 | **Colony / Traits** | 11 isolated Special Duplicant Traits obtained via Skill Scrubber `改变特殊特性` mode (`2×` power & time, preserves skills) | `SpecialTraitsPatch.cs`, `ResetSkillsStationSpecialTraitPatch.cs` |
 | **Chemistry / Power** | Dual-fuel **Burner (`燃烧器`)**, **Aerosol Scrubber (`气溶器`, 15 recipes)**, dual-input **Electrolyzer**, dynamic-power **Kiln (`窑炉`)**, **Solid-Liquid Contactor (`固液接触器`)**, **37** custom elements, submerged vent absorption, `SO3` hydration, metal acid corrosion (`H2SO4`/`HCl` → `H2`) & corrosive hazards (`3×3` for `H2SO4`) | `BurnerReworkPatch.cs`, `SulfurChemistry*.cs`, `ChlorAlkali*.cs`, `CalciumCarbonate*.cs`, `AcidCorrosionPatch.cs` |
-| **Thermal / Refining** | Adjustable **Distiller (`蒸馏器`, `320–4096 W`)** & unpowered **Condenser (`冷凝器`)** with animated KAnims, lineart blueprints & direct Auto-Sweeper residue extraction | `DistillerBuilding.cs`, `CondenserBuilding.cs`, `tools/generate_distiller_kanim.py`, `tools/generate_condenser_kanim.py`, `anim/` |
+| **Thermal / Refining** | Adjustable **Distiller (`蒸馏器`, `320–4096 W`, germ-free gas output)** & unpowered **Condenser (`冷凝器`)** with stabilized animated KAnims, auto-edge blueprints & direct Auto-Sweeper residue extraction | `DistillerBuilding.cs`, `CondenserBuilding.cs`, `tools/generate_distiller_kanim.py`, `tools/generate_condenser_kanim.py`, `anim/` |
 | **Medical** | **Gypsum Cast (`石膏固定`)**: injured Duplicants receive auto-delivered `5 kg Gypsum` for `+50%` HP recovery | `GypsumMedicalPatch.cs` |
 | **Debug / Dev** | Debug-mode docked UI on farm plots to plant, mature, or clear compatible crops | `DebugPlotPlantPanel.cs` |
-| **Debug / Dev** | Debug-mode docked UI on living Duplicants to toggle sicknesses, advance progress (`+0.25` cycle), or cure all | `DebugDupeSicknessPanel.cs` |
+| **Debug / Dev** | Debug-mode docked UI on living Duplicants to toggle sicknesses (incl. debug-only **`尿频`**), advance progress (`+0.25` cycle), cure all, or set Bladder to **`99%`** | `DebugDupeSicknessPanel.cs`, `FrequentUrinationSickness.cs` |
 | **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP debug bridge & in-memory Harmony hot-patch loader (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
 
 ---
@@ -881,19 +881,20 @@ Extends ONI with **37 real custom elements** (with complete solid/liquid/gas pha
 
 ### Distiller (`蒸馏器`) & Condenser (`冷凝器`)
 
-Adds two thermal separation buildings under **Refining → Organic** (unlocked by `Distillation`), with custom 240-frame animated KAnims, floor-pinned Y-axis breathing (`working_pre` → `working_loop` → `working_pst`), and matching white-lineart blueprint silhouettes generated via `tools/generate_distiller_kanim.py` and `tools/generate_condenser_kanim.py`:
+Adds two thermal separation buildings under **Refining → Organic** (unlocked by `Distillation`), with homography-stabilized 240-frame animated KAnims, floor-pinned Y-axis breathing (`working_pre` → `working_loop` → `working_pst`), and auto-extracted Sobel/ink white-lineart blueprint silhouettes generated via `tools/generate_distiller_kanim.py` and `tools/generate_condenser_kanim.py`:
 
 - **Distiller (`OniUtils_Distiller`, `2×3`, Refined Metals)** (`DistillerBuilding.cs`):
   - **Ports**: Liquid input `(0, 0)`, Gas output `(1, 2)`, Logic input `(1, 0)`, `FlipH`, `OverheatTemperature = 125 °C + material bonus`.
-  - **Adjustable power & heating**: side-screen slider from **`320 W` to `4,096 W`** (default **`960 W`** / **`4,064 kDTU/s`**, scaling linearly with wattage). Native `sim.dll` handles building-to-environment heat exchange, so surround it with insulated tiles to reduce heat loss.
+  - **Adjustable power & heating**: side-screen slider from **`320 W` to `4,096 W`** (default **`960 W`** / **`4,064 kDTU/s`**, scaling linearly with wattage). Native `sim.dll` handles building-to-environment heat exchange directly, so surround it with insulated tiles to reduce heat loss.
   - **Uniform-bath chunked vaporization**: stores up to **`10 kg`** liquid (`1 kg` chunks, auto-merged by element). Heats the entire liquid bath uniformly to **`boiling point − 5 K`**, then boils the lowest-boiling-point chunk (up to **`+30 K`**). Gas exits through the top pipe, higher-boiling liquid products stay in the bath, and solid residues (`NaOH`, `Na2CO3`, etc.) drop into the bottom drawer (stops accepting/running at **`300 kg`** solid capacity; `ignoreSourcePriority = true` allows Duplicants and Auto-Sweepers to extract directly into Conveyor Loaders / Storage Bins even at the same default priority `5`, without clicking Empty).
+  - **Germ-free gas output**: all gases emitted from the Distiller (both newly queued and already-pending packets) are strictly stripped of germs (`diseaseIdx = 255`, `diseaseCount = 0`).
   - **Thermal decomposition support**: handles both phase-change boiling and chemistry decompositions (`H2SO4 → SO3 + Steam`, `Na2CO3(aq) → Steam + Na2CO3`, etc.).
-  - **Animation pacing**: drives `off` / `on` / `working_pre` (frames `1–75`) → `working_loop` (`76–240`, `±3.2%` vertical breathing) → `working_pst` from the debounced `DistillerState` while keeping `operational.SetActive` tied strictly to actual heating wattage.
+  - **Animation pacing**: drives `off` / `on` / `working_pre` (frames `1–100`) → `working_loop` (`101–240`, `±3.2%` vertical breathing) → `working_pst` (`100→1` step 2) from the debounced `DistillerState` while keeping `operational.SetActive` tied strictly to actual heating wattage.
 - **Condenser (`OniUtils_Condenser`, `3×2`, Refined Metals)** (`CondenserBuilding.cs`):
   - **Ports**: Coolant liquid input `(-1, 0)` → Coolant liquid output `(1, 0)`, Gas input `(-1, 1)`, Condensed liquid product output `(1, 1)`, Logic input `(0, 0)`, `FlipH`.
   - **Zero-power heat exchanger**: accepts any liquid as coolant, buffering up to **`100 kg`** internally while keeping the coolant pipe moving at **`10 kg/s`** without blocking.
   - **Condensation rule**: stores up to **`1 kg`** gas; condenses and outputs liquid at **`boiling point − 10 K`** whenever the buffered coolant stays **below `boiling point − 10 K`** after absorbing the full cooling heat (excessively hot coolant flashes/bursts pipes natively).
-  - **Animation pacing**: drives `off` / `on` / `working_pre` (frames `1–100`) → `working_loop` (`101–240`, `±2.6%` vertical breathing) → `working_pst` with a `1.5 s` idle debounce.
+  - **Animation pacing**: drives `off` / `on` / `working_pre` (frames `1–200`) → `working_loop` (`201–240`, `±2.6%` vertical breathing) → `working_pst` (`200→1` step 4) with a `1.5 s` idle debounce. The KAnim generator restricts chroma-key soft alpha/decontamination to the 3 px halo around pure background blue so the sky-blue coolant inside the glass cylinder stays 100% opaque.
 
 ### Gypsum Medical Cast (`石膏固定`)
 
@@ -921,6 +922,8 @@ In native debug mode (`DebugHandler.enabled`), selecting a **living Duplicant** 
 - Toggle-infect or immediately cure any sickness registered in `Db.Get().Sicknesses` (automatically clears matching recovery antibodies when infecting).
 - Advance all active sicknesses by **`+0.25` cycle** (`150 s`), refreshing progressive Slimelung and Zombie Spores effects (and triggering cycle-4 zombification) immediately even while paused.
 - **Cure All** active sicknesses in one click.
+- **Set Bladder to `99%`** (`膀胱 → 99%（当前 XX%）`) in one click (automatically disabled on units without a Bladder amount).
+- Includes the debug-only custom sickness **`尿频` (`OniUtils_FrequentUrination`)** (`FrequentUrinationSickness.cs`): zero natural infection vectors; sets Bladder to **`99%`** every **`30 s`** of game simulation time (default duration `3` cycles, non-lethal).
 
 ### Loopback Debug HTTP Bridge & Hot-Patch Loader
 
@@ -1020,7 +1023,8 @@ Oni-Utils/
 ├── PrintingPodBiasPatch.cs           # Printing Pod bias selector, strict discovery & cycle-scaled rarity
 ├── TelepadLogicPatch.cs              # Printing Pod logic I/O (ready green signal & rising-edge auto-print)
 ├── DebugPlotPlantPanel.cs            # Debug-mode docked UI to set/mature/clear crops on farm plots
-├── DebugDupeSicknessPanel.cs         # Debug-mode docked UI to infect, advance (+0.25 cycle), or cure Duplicant sicknesses
+├── DebugDupeSicknessPanel.cs         # Debug-mode docked UI to infect, advance (+0.25 cycle), cure all, or set Bladder to 99%
+├── FrequentUrinationSickness.cs      # Debug-only "尿频" sickness (no natural vector; Bladder -> 99% every 30 s)
 ├── MinionAttackAndFleePatch.cs       # Attack Duplicants/Bionics, flee all others, suppress Mourning
 ├── GeoTunerOverpressurePatch.cs      # Scale geyser maxPressure proportionally with GeoTuner output
 ├── BuildToolRectFillPatch.cs         # Shift + Drag rectangular fill build with native drag box & batched FX
@@ -1053,14 +1057,14 @@ Oni-Utils/
 ├── CalciumCarbonateElements.cs       # CaO (x3), Ca(OH)2, Na2CO3(aq), Na2CO3 (x3), CaCl2 (x3) & Gypsum (x3) elements
 ├── CalciumCarbonateReactions.cs      # Calcination, carbonation, solid-gas, acid-carbonate & debris contact reactions
 ├── CalciumCarbonateBuildings.cs      # Dynamic-power Kiln & Solid-Liquid Contactor (11 stoichiometric recipes)
-├── DistillerBuilding.cs              # Adjustable 320–4096 W Distiller (10 kg chunked bath, boiling-point priority)
+├── DistillerBuilding.cs              # Adjustable 320–4096 W Distiller (10 kg chunked bath, boiling-point priority, germ-free gas)
 ├── CondenserBuilding.cs              # Unpowered Condenser (100 kg coolant buffer, 10 kg/s passthrough, 1 kg gas)
 ├── GypsumMedicalPatch.cs             # Auto-delivered 5 kg Gypsum cast (+50% HP recovery while injured)
 ├── tools/
 │   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
 │   ├── generate_germfilter_kanim.py  # Cutouts & BILD/ANIM generator for oniutils_germfilter (body/place/ui)
-│   ├── generate_distiller_kanim.py   # 240-frame blue-key KAnim, breathing & blueprint generator for oniutils_distiller
-│   ├── generate_condenser_kanim.py   # 240-frame blue-key KAnim, breathing & blueprint generator for oniutils_condenser
+│   ├── generate_distiller_kanim.py   # Homography-stabilized 240-frame blue-key KAnim & auto-edge blueprint generator for oniutils_distiller
+│   ├── generate_condenser_kanim.py   # Homography-stabilized 240-frame fringe-keyed KAnim & auto-edge blueprint generator for oniutils_condenser
 │   ├── generate_thermal_kanims.py    # Legacy static KAnim generator for oniutils_distiller & oniutils_condenser
 │   ├── inspect_routing.py            # Live HTTP telemetry inspector for SmartChoreRouter
 │   ├── test_debug_bridge.py          # Automated verification suite for the loopback debug bridge & hot-patcher

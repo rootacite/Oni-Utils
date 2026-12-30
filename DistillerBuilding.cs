@@ -18,14 +18,14 @@ namespace OniUtils
             Strings.Add(prefix + ".NAME", STRINGS.UI.FormatAsLink("蒸馏器", BuildingId.ToUpperInvariant()));
             Strings.Add(
                 prefix + ".DESC",
-                "将液体均匀加热至沸点后分批汽化分离，并优先排出低沸点组分。");
+                "加热混合液体，优先分离并排出低沸点气体组分。");
             Strings.Add(
                 prefix + ".EFFECT",
-                "消耗可调电力（320–4,096 瓦，默认 960 瓦），向内部液体与设备均匀供热。\n"
-                + "气态产物经顶部管道排出，液态产物留存继续蒸馏，固态残渣落入底部抽屉。\n"
-                + "建议配合隔热砖减少热量散失。");
+                "以可调电力（320–4,096 瓦）向内部液体均匀供热，按沸点由低到高分批汽化。\n"
+                + "气态产物不含病菌，经顶部管道排出；液态产物留存继续蒸馏，固态残渣落入底部抽屉。\n"
+                + "与周围环境直接进行热交换。");
             Strings.Add("STRINGS.UI.UISIDESCREENS.ONIUTILS_DISTILLER.TITLE", "加热功率");
-            Strings.Add("STRINGS.UI.UISIDESCREENS.ONIUTILS_DISTILLER.TOOLTIP", "调整蒸馏器的运行功率，当前供热速率：{0}");
+            Strings.Add("STRINGS.UI.UISIDESCREENS.ONIUTILS_DISTILLER.TOOLTIP", "设定运行功率（当前供热速率：{0}）");
         }
 
         public static void RegisterInBuildMenu()
@@ -973,15 +973,16 @@ namespace OniUtils
             }
 
             float emitMass = Mathf.Min(pkt.MassKg, free);
-            int emitDisease = pkt.DiseaseCount > 0 ? Mathf.RoundToInt(pkt.DiseaseCount * (emitMass / pkt.MassKg)) : 0;
-            float added = flow.AddElement(gasOutCell, (SimHashes)pkt.ElementHash, emitMass, pkt.TemperatureK, pkt.DiseaseIdx, emitDisease);
+            // Distiller gas output is always germ-free.
+            float added = flow.AddElement(gasOutCell, (SimHashes)pkt.ElementHash, emitMass, pkt.TemperatureK, byte.MaxValue, 0);
             if (added <= Eps)
             {
                 return true;
             }
 
             pkt.MassKg -= added;
-            pkt.DiseaseCount = Math.Max(0, pkt.DiseaseCount - emitDisease);
+            pkt.DiseaseIdx = byte.MaxValue;
+            pkt.DiseaseCount = 0;
             gasBlockedSeconds = 0f;
             if (pkt.MassKg <= Eps)
             {
@@ -1310,7 +1311,8 @@ namespace OniUtils
                 {
                     float newMass = existing.MassKg + massKg;
                     existing.TemperatureK = (existing.MassKg * existing.TemperatureK + massKg * tempK) / newMass;
-                    MergeDisease(ref existing.DiseaseIdx, ref existing.DiseaseCount, dIdx, dCount);
+                    existing.DiseaseIdx = byte.MaxValue;
+                    existing.DiseaseCount = 0;
                     existing.MassKg = newMass;
                     pendingGasQueue[i] = existing;
                     return;
@@ -1322,8 +1324,8 @@ namespace OniUtils
                 ElementHash = (int)hash,
                 MassKg = massKg,
                 TemperatureK = Mathf.Clamp(tempK, MinTempK, MaxTempK),
-                DiseaseIdx = dCount > 0 ? dIdx : byte.MaxValue,
-                DiseaseCount = dCount
+                DiseaseIdx = byte.MaxValue,
+                DiseaseCount = 0
             });
         }
 

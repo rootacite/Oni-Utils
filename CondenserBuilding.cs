@@ -18,11 +18,11 @@ namespace OniUtils
             Strings.Add(prefix + ".NAME", STRINGS.UI.FormatAsLink("冷凝器", BuildingId.ToUpperInvariant()));
             Strings.Add(
                 prefix + ".DESC",
-                "无需电力的热交换装置，利用流动冷却液将气体冷却至液态。");
+                "无动力热交换器，借助冷却液将气体冷却至液态。");
             Strings.Add(
                 prefix + ".EFFECT",
-                "接受任意液体作为冷却液并暂存最多 100 千克作为缓冲，管道保持 10 千克/秒通行。\n"
-                + "气体最多暂存 1 千克；当冷却液吸收全部放热后仍低于气体沸点 - 10 K 时，产物将液化排出。");
+                "以任意液体为冷却介质（缓冲 100 千克，管道保持 10 千克/秒通行）。\n"
+                + "暂存气体不超过 1 千克；冷却液吸热后温度仍低于沸点 − 10 K 时液化排出。");
         }
 
         public static void RegisterInBuildMenu()

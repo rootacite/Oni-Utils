@@ -47,6 +47,8 @@ namespace OniUtils
         private static readonly Color BtnAdvanceBorder = new Color(0.50f, 0.72f, 0.92f, 1f);
         private static readonly Color BtnCureAllBg = new Color(0.184f, 0.388f, 0.333f, 1f);
         private static readonly Color BtnCureAllBorder = new Color(0.48f, 0.84f, 0.74f, 1f);
+        private static readonly Color BtnBladderBg = new Color(0.46f, 0.36f, 0.16f, 1f);
+        private static readonly Color BtnBladderBorder = new Color(0.88f, 0.72f, 0.34f, 1f);
         private static readonly Color BtnMutedBg = new Color(0.18f, 0.17f, 0.21f, 0.85f);
         private static readonly Color BtnMutedBorder = new Color(0.26f, 0.24f, 0.29f, 0.85f);
         private static readonly Color TextMainColor = new Color(0.93f, 0.91f, 0.95f, 1f);
@@ -96,6 +98,7 @@ namespace OniUtils
         private static TextMeshProUGUI statusText;
         private static ActionButtonRefs advanceBtn;
         private static ActionButtonRefs cureAllBtn;
+        private static ActionButtonRefs bladder99Btn;
         private static RectTransform scrollOuterRt;
         private static RectTransform gridContentRt;
         private static readonly List<SicknessChipRefs> chips = new List<SicknessChipRefs>();
@@ -131,6 +134,7 @@ namespace OniUtils
             statusText = null;
             advanceBtn = null;
             cureAllBtn = null;
+            bladder99Btn = null;
             scrollOuterRt = null;
             gridContentRt = null;
             chips.Clear();
@@ -411,6 +415,35 @@ namespace OniUtils
             UpdateChipHighlights();
         }
 
+        private static void SetBladderTo99(MinionIdentity dupe)
+        {
+            if (!DebugHandler.enabled || dupe == null)
+            {
+                return;
+            }
+
+            if (dupe.TryGetComponent(out KPrefabID kpid) && kpid != null && kpid.HasTag(GameTags.Dead))
+            {
+                Hide();
+                return;
+            }
+
+            AmountInstance bladder = Db.Get()?.Amounts?.Bladder?.Lookup(dupe.gameObject);
+            if (bladder == null)
+            {
+                return;
+            }
+
+            float maxVal = bladder.GetMax();
+            if (maxVal > 0f)
+            {
+                bladder.SetValue(maxVal * 0.99f);
+            }
+
+            PlayClickSound();
+            UpdateHeaderAndButtons();
+        }
+
         private static void RefreshProgressiveComponents(SicknessInstance inst)
         {
             if (inst == null || SicknessInstanceSmiField == null || SicknessInstanceComponentDataField == null)
@@ -498,6 +531,22 @@ namespace OniUtils
 
             SetActionButtonState(advanceBtn, hasAny, BtnAdvanceBg, BtnAdvanceBorder, TextMainColor);
             SetActionButtonState(cureAllBtn, hasAny, BtnCureAllBg, BtnCureAllBorder, TextMainColor);
+
+            if (bladder99Btn != null)
+            {
+                AmountInstance bladder = Db.Get()?.Amounts?.Bladder?.Lookup(activeDupe.gameObject);
+                bool hasBladder = bladder != null && bladder.GetMax() > 0f;
+                if (hasBladder)
+                {
+                    float pct = Mathf.Clamp01(bladder.value / bladder.GetMax()) * 100f;
+                    bladder99Btn.Label.text = $"膀胱 → 99%（当前 {pct:0}%）";
+                }
+                else
+                {
+                    bladder99Btn.Label.text = "膀胱 → 99%（无膀胱）";
+                }
+                SetActionButtonState(bladder99Btn, hasBladder, BtnBladderBg, BtnBladderBorder, TextMainColor);
+            }
         }
 
         private static void SetActionButtonState(ActionButtonRefs btn, bool interactable, Color activeBg, Color activeBorder, Color activeText)
@@ -627,6 +676,14 @@ namespace OniUtils
                 RectTransform rt = cureAllBtn.BorderImg.rectTransform;
                 rt.anchoredPosition = new Vector2(ContentMarginX + btnW + 6f, -y);
                 rt.sizeDelta = new Vector2(btnW, ActionRowHeight);
+            }
+            y += ActionRowHeight + 6f;
+
+            if (bladder99Btn != null)
+            {
+                RectTransform rt = bladder99Btn.BorderImg.rectTransform;
+                rt.anchoredPosition = new Vector2(ContentMarginX, -y);
+                rt.sizeDelta = new Vector2(btnAreaW, ActionRowHeight);
             }
             y += ActionRowHeight + 8f;
 
@@ -836,6 +893,7 @@ namespace OniUtils
             // Action buttons
             advanceBtn = CreateActionButton(body.transform, "病程 +0.25 周期", () => AdvanceActiveSicknesses(activeDupe, SecondsPerCycle * AdvanceStepCycles));
             cureAllBtn = CreateActionButton(body.transform, "治愈全部", () => CureAllSicknesses(activeDupe));
+            bladder99Btn = CreateActionButton(body.transform, "膀胱 → 99%", () => SetBladderTo99(activeDupe));
         }
 
         private static SicknessChipRefs CreateSicknessChip(RectTransform parent)
