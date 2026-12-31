@@ -172,7 +172,7 @@ namespace OniUtils
 
         public static void Tick(float dt)
         {
-            if (Game.Instance == null || Grid.CellCount <= 0 || !Grid.IsValidCell(0))
+            if (!ChemistryTickLock.IsReady() || Game.Instance == null || Grid.CellCount <= 0 || !Grid.IsValidCell(0))
             {
                 return;
             }
@@ -193,7 +193,16 @@ namespace OniUtils
                 accumDt = 0f;
             }
 
-            RunReactionPass();
+            bool prevSuppress = SimMessages_AddRemoveSubstance_SemiPermeableTile_Patch.SuppressRedirect;
+            SimMessages_AddRemoveSubstance_SemiPermeableTile_Patch.SuppressRedirect = true;
+            try
+            {
+                RunReactionPass();
+            }
+            finally
+            {
+                SimMessages_AddRemoveSubstance_SemiPermeableTile_Patch.SuppressRedirect = prevSuppress;
+            }
         }
 
         private static void RunReactionPass()
@@ -303,7 +312,7 @@ namespace OniUtils
                     continue;
                 }
                 int waterCell = ny * width + nx;
-                if (ChemistryTickLock.IsCellLocked(waterCell) || ChemistryTickLock.HasPendingLiquid(waterCell))
+                if (ChemistryTickLock.IsCellLocked(waterCell) || ChemistryTickLock.HasPendingLiquid(waterCell) || SemiPermeableTileManager.IsSemiPermeableTile(waterCell))
                 {
                     continue;
                 }
@@ -432,7 +441,7 @@ namespace OniUtils
                     continue;
                 }
                 int waterCell = ny * width + nx;
-                if (ChemistryTickLock.IsCellLocked(waterCell) || ChemistryTickLock.HasPendingLiquid(waterCell))
+                if (ChemistryTickLock.IsCellLocked(waterCell) || ChemistryTickLock.HasPendingLiquid(waterCell) || SemiPermeableTileManager.IsSemiPermeableTile(waterCell))
                 {
                     continue;
                 }
@@ -559,6 +568,10 @@ namespace OniUtils
             float acidMass, float acidTemp,
             ushort o2Idx, ushort h2so3Idx, ushort h2so4Idx)
         {
+            if (SemiPermeableTileManager.IsSemiPermeableTile(acidCell))
+            {
+                return false;
+            }
             for (int d = 0; d < 4; d++)
             {
                 int nx = cx + NeighborDX[d];
@@ -892,7 +905,7 @@ namespace OniUtils
 
         public void Sim1000ms(float dt)
         {
-            if (primaryElement == null || primaryElement.Mass <= MinMassKg || !SulfurChemistryElements.EnsureIndices())
+            if (!ChemistryTickLock.IsReady() || primaryElement == null || primaryElement.Mass <= MinMassKg || !SulfurChemistryElements.EnsureIndices())
             {
                 return;
             }

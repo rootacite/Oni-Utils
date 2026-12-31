@@ -206,7 +206,7 @@ namespace OniUtils
 
         public static void Tick(float dt)
         {
-            if (Game.Instance == null || Grid.CellCount <= 0 || !Grid.IsValidCell(0))
+            if (!ChemistryTickLock.IsReady() || Game.Instance == null || Grid.CellCount <= 0 || !Grid.IsValidCell(0))
             {
                 return;
             }
@@ -255,6 +255,10 @@ namespace OniUtils
             ushort h2so4Idx = SulfurChemistryElements.SulfuricAcidIdx;
             ushort h2so3Idx = SulfurChemistryElements.SulfurousAcidIdx;
 
+            bool prevSuppress = SimMessages_AddRemoveSubstance_SemiPermeableTile_Patch.SuppressRedirect;
+            SimMessages_AddRemoveSubstance_SemiPermeableTile_Patch.SuppressRedirect = true;
+            try
+            {
             for (int cell = 0; cell < count; cell++)
             {
                 ushort idx = Grid.ElementIdx[cell];
@@ -353,6 +357,11 @@ namespace OniUtils
                         waterIdx, co2Idx, hclAqIdx, h2so4Idx, h2so3Idx, na2co3AqIdx, vacIdx);
                 }
             }
+            }
+            finally
+            {
+                SimMessages_AddRemoveSubstance_SemiPermeableTile_Patch.SuppressRedirect = prevSuppress;
+            }
         }
 
         private static bool TryDecomposeSolidTile(
@@ -406,7 +415,7 @@ namespace OniUtils
                 int ny = cy + DY[d];
                 if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
                 int baseCell = ny * width + nx;
-                if (ChemistryTickLock.IsCellLocked(baseCell) || ChemistryTickLock.HasPendingLiquid(baseCell)) continue;
+                if (ChemistryTickLock.IsCellLocked(baseCell) || ChemistryTickLock.HasPendingLiquid(baseCell) || SemiPermeableTileManager.IsSemiPermeableTile(baseCell)) continue;
 
                 ushort bIdx = Grid.ElementIdx[baseCell];
                 if (bIdx == naohAqIdx)
@@ -612,7 +621,7 @@ namespace OniUtils
                 int ny = cy + DY[d];
                 if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
                 int baseCell = ny * width + nx;
-                if (ChemistryTickLock.IsCellLocked(baseCell) || ChemistryTickLock.HasPendingLiquid(baseCell)) continue;
+                if (ChemistryTickLock.IsCellLocked(baseCell) || ChemistryTickLock.HasPendingLiquid(baseCell) || SemiPermeableTileManager.IsSemiPermeableTile(baseCell)) continue;
                 if (Grid.ElementIdx[baseCell] != naohAqIdx || Grid.Mass[baseCell] < MinMassKg) continue;
 
                 float baseMass = Grid.Mass[baseCell];
@@ -1434,7 +1443,7 @@ namespace OniUtils
 
         public void Sim1000ms(float dt)
         {
-            if (primaryElement == null || primaryElement.Mass <= MinMassKg
+            if (!ChemistryTickLock.IsReady() || primaryElement == null || primaryElement.Mass <= MinMassKg
                 || !SulfurChemistryElements.EnsureIndices()
                 || !ChlorAlkaliElements.EnsureIndices()
                 || !CalciumCarbonateElements.EnsureIndices())

@@ -29,11 +29,14 @@ namespace OniUtils
     public static class ChlorAlkaliElements
     {
         public const string ChlorineWaterId = "ChlorineWater";
+        public const string ChlorineIceId = "ChlorineIce";
         public const string HydrochloricAcidId = "HydrochloricAcid";
+        public const string HydrochloricAcidIceId = "HydrochloricAcidIce";
         public const string HydrogenChlorideId = "HydrogenChloride";
         public const string LiquidHydrogenChlorideId = "LiquidHydrogenChloride";
         public const string SolidHydrogenChlorideId = "SolidHydrogenChloride";
         public const string SodiumHydroxideSolutionId = "SodiumHydroxideSolution";
+        public const string SodiumHydroxideIceId = "SodiumHydroxideIce";
         public const string SodiumHydroxideId = "SodiumHydroxide";
         public const string MoltenSodiumHydroxideId = "MoltenSodiumHydroxide";
         public const string SodiumHydroxideGasId = "SodiumHydroxideGas";
@@ -45,11 +48,14 @@ namespace OniUtils
         public const string SodiumSulfiteGasId = "SodiumSulfiteGas";
 
         public static readonly SimHashes ChlorineWaterHash = (SimHashes)SulfurChemistryElements.SdbmLower(ChlorineWaterId);
+        public static readonly SimHashes ChlorineIceHash = (SimHashes)SulfurChemistryElements.SdbmLower(ChlorineIceId);
         public static readonly SimHashes HydrochloricAcidHash = (SimHashes)SulfurChemistryElements.SdbmLower(HydrochloricAcidId);
+        public static readonly SimHashes HydrochloricAcidIceHash = (SimHashes)SulfurChemistryElements.SdbmLower(HydrochloricAcidIceId);
         public static readonly SimHashes HydrogenChlorideHash = (SimHashes)SulfurChemistryElements.SdbmLower(HydrogenChlorideId);
         public static readonly SimHashes LiquidHydrogenChlorideHash = (SimHashes)SulfurChemistryElements.SdbmLower(LiquidHydrogenChlorideId);
         public static readonly SimHashes SolidHydrogenChlorideHash = (SimHashes)SulfurChemistryElements.SdbmLower(SolidHydrogenChlorideId);
         public static readonly SimHashes SodiumHydroxideSolutionHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumHydroxideSolutionId);
+        public static readonly SimHashes SodiumHydroxideIceHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumHydroxideIceId);
         public static readonly SimHashes SodiumHydroxideHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumHydroxideId);
         public static readonly SimHashes MoltenSodiumHydroxideHash = (SimHashes)SulfurChemistryElements.SdbmLower(MoltenSodiumHydroxideId);
         public static readonly SimHashes SodiumHydroxideGasHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumHydroxideGasId);
@@ -61,11 +67,14 @@ namespace OniUtils
         public static readonly SimHashes SodiumSulfiteGasHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumSulfiteGasId);
 
         public static Tag ChlorineWaterTag { get; private set; }
+        public static Tag ChlorineIceTag { get; private set; }
         public static Tag HydrochloricAcidTag { get; private set; }
+        public static Tag HydrochloricAcidIceTag { get; private set; }
         public static Tag HydrogenChlorideTag { get; private set; }
         public static Tag LiquidHydrogenChlorideTag { get; private set; }
         public static Tag SolidHydrogenChlorideTag { get; private set; }
         public static Tag SodiumHydroxideSolutionTag { get; private set; }
+        public static Tag SodiumHydroxideIceTag { get; private set; }
         public static Tag SodiumHydroxideTag { get; private set; }
         public static Tag MoltenSodiumHydroxideTag { get; private set; }
         public static Tag SodiumHydroxideGasTag { get; private set; }
@@ -102,11 +111,14 @@ namespace OniUtils
 
         // Colors
         public static readonly Color32 ChlorineWaterColor = new Color32(57, 201, 130, 255);          // 翠绿
+        public static readonly Color32 ChlorineIceColor = new Color32(114, 214, 164, 255);
         public static readonly Color32 HydrochloricAcidColor = new Color32(122, 220, 160, 255);      // 浅翠绿
+        public static readonly Color32 HydrochloricAcidIceColor = new Color32(158, 228, 186, 255);
         public static readonly Color32 HydrogenChlorideColor = new Color32(155, 232, 184, 255);      // 浅翠绿
         public static readonly Color32 LiquidHClColor = new Color32(128, 216, 164, 255);
         public static readonly Color32 SolidHClColor = new Color32(168, 232, 194, 255);
         public static readonly Color32 NaOHSolutionColor = new Color32(142, 214, 245, 255);          // 比水浅的蓝
+        public static readonly Color32 NaOHIceColor = new Color32(178, 228, 248, 255);
         public static readonly Color32 NaOHSolidColor = new Color32(220, 236, 245, 255);             // 灰白偏蓝
         public static readonly Color32 MoltenNaOHColor = new Color32(238, 245, 248, 255);            // 亮乳白
         public static readonly Color32 NaOHGasColor = new Color32(226, 238, 242, 255);
@@ -125,14 +137,21 @@ namespace OniUtils
             Strings.Add("STRINGS.ELEMENTS.CHLORINEWATER.DESC",
                 "翠绿色的氯气水溶液，含有游离氯、氯化氢与次氯酸，具有极强杀菌能力。\n" +
                 "每秒清除自身格内全部病菌，并杀灭相邻格子 50% 病菌。\n" +
-                "在 80 °C 时分解为<b>氯气</b>和<b>水</b>（本模组将溶解度放宽至 18%）。");
+                "在 80 °C 时分解为<b>氯气</b>和<b>水</b>。");
+
+            Strings.Add("STRINGS.ELEMENTS.CHLORINEICE.NAME", "氯冰");
+            Strings.Add("STRINGS.ELEMENTS.CHLORINEICE.DESC",
+                "冷却至 -2 °C 以下冻结的翠绿色氯水冰体，升温至 -2 °C 以上融化回<b>氯水</b>。");
 
             Strings.Add("STRINGS.ELEMENTS.HYDROCHLORICACID.NAME", "盐酸");
             Strings.Add("STRINGS.ELEMENTS.HYDROCHLORICACID.DESC",
-                "浅翠绿色的氯化氢水溶液（按 20.2% 共沸盐酸标定）。\n" +
-                "无防护复制人浸泡其中会受到与硫酸相近的快速腐蚀伤害。\n" +
-                "每秒腐蚀接触到的活性金属（建筑 4 HP/秒、自然砖与碎片 4%/秒，按实际占比消耗建造材料并放出<b>氢气</b>；铝、铁/钢、锌、钴、镍、铅、铀等），无论内外接触均无建筑豁免。\n" +
-                "在 110 °C 时分解为<b>氯化氢</b>和<b>蒸汽</b>；与<b>氢氧化钠溶液</b>接触会放热中和为<b>浓盐水</b>。");
+                "浅翠绿色的氯化氢水溶液，会迅速腐蚀无防护复制人。\n" +
+                "持续腐蚀铝、铁/钢、锌、钴、镍、铅、铀等金属结构并放出<b>氢气</b>。\n" +
+                "在 110 °C 时分解为<b>氯化氢</b>和<b>蒸汽</b>；与<b>氢氧化钠溶液</b>放热中和为<b>浓盐水</b>。");
+
+            Strings.Add("STRINGS.ELEMENTS.HYDROCHLORICACIDICE.NAME", "盐酸冰");
+            Strings.Add("STRINGS.ELEMENTS.HYDROCHLORICACIDICE.DESC",
+                "冷却至 -50 °C 以下冻结的浅翠绿色盐酸冰体，升温至 -50 °C 以上融化回<b>盐酸</b>。");
 
             Strings.Add("STRINGS.ELEMENTS.HYDROGENCHLORIDE.NAME", "氯化氢");
             Strings.Add("STRINGS.ELEMENTS.HYDROGENCHLORIDE.DESC",
@@ -150,9 +169,12 @@ namespace OniUtils
 
             Strings.Add("STRINGS.ELEMENTS.SODIUMHYDROXIDESOLUTION.NAME", "氢氧化钠溶液");
             Strings.Add("STRINGS.ELEMENTS.SODIUMHYDROXIDESOLUTION.DESC",
-                "浅蓝色强碱溶液（约 25.26 wt%，与 30% 浓盐水电解产物精确配平）。\n" +
-                "无防护复制人浸泡其中会快速受到强碱腐蚀伤害。\n" +
-                "在 112 °C 左右沸腾分离为<b>蒸汽</b>和<b>氢氧化钠</b>固体；吸收<b>二氧化碳</b>转化为<b>碳酸钠溶液</b>，也可与盐酸、硫酸、亚硫酸发生放热中和反应。");
+                "浅蓝色强碱溶液，会迅速灼蚀无防护复制人，并腐蚀铝和锌放出<b>氢气</b>。\n" +
+                "在 112 °C 左右沸腾分离为<b>蒸汽</b>和<b>氢氧化钠</b>固体；可吸收<b>二氧化碳</b>或与酸放热中和。");
+
+            Strings.Add("STRINGS.ELEMENTS.SODIUMHYDROXIDEICE.NAME", "氢氧化钠冰");
+            Strings.Add("STRINGS.ELEMENTS.SODIUMHYDROXIDEICE.DESC",
+                "冷却至 -18 °C 以下冻结的浅蓝色烧碱冰体，升温至 -18 °C 以上融化回<b>氢氧化钠溶液</b>。");
 
             Strings.Add("STRINGS.ELEMENTS.SODIUMHYDROXIDE.NAME", "氢氧化钠");
             Strings.Add("STRINGS.ELEMENTS.SODIUMHYDROXIDE.DESC",
@@ -249,12 +271,15 @@ namespace OniUtils
             }
 
             EnsureSubstance(baseTable, list, waterTemplate, ChlorineWaterHash, ChlorineWaterColor, true, Substance.SubstanceTexture.None, false);
+            EnsureSubstance(baseTable, list, solidClTemplate ?? saltTemplate, ChlorineIceHash, ChlorineIceColor, false, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, waterTemplate, HydrochloricAcidHash, HydrochloricAcidColor, true, Substance.SubstanceTexture.None, false);
+            EnsureSubstance(baseTable, list, solidClTemplate ?? saltTemplate, HydrochloricAcidIceHash, HydrochloricAcidIceColor, false, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, gasTemplate, HydrogenChlorideHash, HydrogenChlorideColor, false, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, liquidClTemplate, LiquidHydrogenChlorideHash, LiquidHClColor, true, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, solidClTemplate ?? saltTemplate, SolidHydrogenChlorideHash, SolidHClColor, false, Substance.SubstanceTexture.None, false);
 
             EnsureSubstance(baseTable, list, waterTemplate, SodiumHydroxideSolutionHash, NaOHSolutionColor, true, Substance.SubstanceTexture.None, false);
+            EnsureSubstance(baseTable, list, solidClTemplate ?? saltTemplate, SodiumHydroxideIceHash, NaOHIceColor, false, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, saltTemplate, SodiumHydroxideHash, NaOHSolidColor, false, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, waterTemplate, MoltenSodiumHydroxideHash, MoltenNaOHColor, true, Substance.SubstanceTexture.Thick, false);
             EnsureSubstance(baseTable, list, gasTemplate, SodiumHydroxideGasHash, NaOHGasColor, false, Substance.SubstanceTexture.None, false);
@@ -412,13 +437,19 @@ namespace OniUtils
 
             // Chlorine water (18% relaxed solubility; decomp at 80 °C via C#)
             AddIfMissing(ChlorineWaterId, Element.State.Liquid, 4.10f, 0.60f, MolarMassCl2,
-                298.15f, 1000f, 0f, 1000f, 271.15f, null, 353.15f, null,
+                298.15f, 1000f, 0f, 1000f, 271.15f, ChlorineIceId, 353.15f, null,
                 0f, 120f, 0.01f, 0.01f, 0.25f, 0.78f, null);
+            AddIfMissing(ChlorineIceId, Element.State.Solid, 2.05f, 2.18f, MolarMassCl2,
+                260f, 1000f, 0f, 1000f, 0f, null, 271.15f, ChlorineWaterId,
+                0f, 0f, 0f, 0f, 0.60f, 0.78f, "Liquifiable", 0.2f, 15);
 
             // Hydrochloric acid (20.2% azeotrope; decomp at 110 °C via C#)
             AddIfMissing(HydrochloricAcidId, Element.State.Liquid, 3.20f, 0.40f, MolarMassHCl,
-                298.15f, 1100f, 0f, 1100f, 223.15f, null, 383.15f, null,
+                298.15f, 1100f, 0f, 1100f, 223.15f, HydrochloricAcidIceId, 383.15f, null,
                 0f, 115f, 0.01f, 0.01f, 0.25f, 0.78f, null);
+            AddIfMissing(HydrochloricAcidIceId, Element.State.Solid, 1.85f, 1.60f, MolarMassHCl,
+                210f, 1100f, 0f, 1150f, 0f, null, 223.15f, HydrochloricAcidId,
+                0f, 0f, 0f, 0f, 0.60f, 0.78f, "Liquifiable", 0.2f, 15);
 
             // HCl gas / liquid / solid full phase chain (-85.05 °C / -114.22 °C)
             AddIfMissing(HydrogenChlorideId, Element.State.Gas, 0.799f, 0.0198f, MolarMassHCl,
@@ -433,8 +464,11 @@ namespace OniUtils
 
             // NaOH aqueous (25.26 wt%, boils at 112 °C via C# -> Steam + solid NaOH debris)
             AddIfMissing(SodiumHydroxideSolutionId, Element.State.Liquid, 3.60f, 0.64f, MolarMassNaOH,
-                298.15f, 1280f, 0f, 1280f, 255.15f, null, 385.15f, null,
+                298.15f, 1280f, 0f, 1280f, 255.15f, SodiumHydroxideIceId, 385.15f, null,
                 0f, 105f, 0.01f, 0.01f, 0.28f, 0.80f, null);
+            AddIfMissing(SodiumHydroxideIceId, Element.State.Solid, 1.95f, 1.80f, MolarMassNaOH,
+                245f, 1280f, 0f, 1350f, 0f, null, 255.15f, SodiumHydroxideSolutionId,
+                0f, 0f, 0f, 0f, 0.65f, 0.80f, "Liquifiable", 0.25f, 18);
 
             // NaOH solid / molten / gas full phase chain (318 °C / 1388 °C)
             AddIfMissing(SodiumHydroxideId, Element.State.Solid, 1.49f, 0.90f, MolarMassNaOH,
@@ -476,11 +510,14 @@ namespace OniUtils
                 Traverse.Create(typeof(GameTagExtensions)).Field("simHashToTag").GetValue<Dictionary<SimHashes, Tag>>();
 
             ChlorineWaterTag = RegisterOneTag(map, ChlorineWaterId, ChlorineWaterHash);
+            ChlorineIceTag = RegisterOneTag(map, ChlorineIceId, ChlorineIceHash);
             HydrochloricAcidTag = RegisterOneTag(map, HydrochloricAcidId, HydrochloricAcidHash);
+            HydrochloricAcidIceTag = RegisterOneTag(map, HydrochloricAcidIceId, HydrochloricAcidIceHash);
             HydrogenChlorideTag = RegisterOneTag(map, HydrogenChlorideId, HydrogenChlorideHash);
             LiquidHydrogenChlorideTag = RegisterOneTag(map, LiquidHydrogenChlorideId, LiquidHydrogenChlorideHash);
             SolidHydrogenChlorideTag = RegisterOneTag(map, SolidHydrogenChlorideId, SolidHydrogenChlorideHash);
             SodiumHydroxideSolutionTag = RegisterOneTag(map, SodiumHydroxideSolutionId, SodiumHydroxideSolutionHash);
+            SodiumHydroxideIceTag = RegisterOneTag(map, SodiumHydroxideIceId, SodiumHydroxideIceHash);
             SodiumHydroxideTag = RegisterOneTag(map, SodiumHydroxideId, SodiumHydroxideHash);
             MoltenSodiumHydroxideTag = RegisterOneTag(map, MoltenSodiumHydroxideId, MoltenSodiumHydroxideHash);
             SodiumHydroxideGasTag = RegisterOneTag(map, SodiumHydroxideGasId, SodiumHydroxideGasHash);

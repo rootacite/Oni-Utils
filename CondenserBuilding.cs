@@ -223,9 +223,9 @@ namespace OniUtils
         private int coolantInCell = -1;
         private int coolantOutCell = -1;
 
-        public bool TryGetAcidCoolantInfo(out bool isH2SO4, out float availKg, out float tempK)
+        public bool TryGetCorrosiveCoolantInfo(out AcidCorrosion.CorrosiveAgent agent, out float availKg, out float tempK)
         {
-            isH2SO4 = false;
+            agent = default;
             availKg = 0f;
             tempK = coolantTempK;
             if (coolantMassKg <= Eps)
@@ -234,13 +234,19 @@ namespace OniUtils
             }
             if (coolantHash == (int)SulfurChemistryElements.SulfuricAcidHash)
             {
-                isH2SO4 = true;
+                agent = AcidCorrosion.CorrosiveAgent.SulfuricAcid;
                 availKg = coolantMassKg;
                 return true;
             }
             if (coolantHash == (int)ChlorAlkaliElements.HydrochloricAcidHash)
             {
-                isH2SO4 = false;
+                agent = AcidCorrosion.CorrosiveAgent.HydrochloricAcid;
+                availKg = coolantMassKg;
+                return true;
+            }
+            if (coolantHash == (int)ChlorAlkaliElements.SodiumHydroxideSolutionHash)
+            {
+                agent = AcidCorrosion.CorrosiveAgent.SodiumHydroxideSolution;
                 availKg = coolantMassKg;
                 return true;
             }
@@ -475,6 +481,12 @@ namespace OniUtils
                 ? liquidFlow.GetContents(coolantInCell)
                 : ConduitFlow.ConduitContents.Empty;
 
+            if (inContents.element != SimHashes.Vacuum && inContents.mass > 0f && inContents.mass <= Eps && Grid.IsValidCell(coolantInCell))
+            {
+                liquidFlow.RemoveElement(coolantInCell, inContents.mass);
+                inContents = ConduitFlow.ConduitContents.Empty;
+            }
+
             bool hasIncoming = inContents.element != SimHashes.Vacuum && inContents.mass > Eps;
             Element inElem = hasIncoming ? ElementLoader.FindElementByHash(inContents.element) : null;
             bool incomingValid = inElem != null && inElem.IsLiquid;
@@ -498,6 +510,10 @@ namespace OniUtils
                 {
                     float want = Mathf.Min(inContents.mass, maxIntake);
                     ConduitFlow.ConduitContents taken = liquidFlow.RemoveElement(coolantInCell, want);
+                    if (inContents.mass - want > 0f && inContents.mass - want <= Eps)
+                    {
+                        liquidFlow.RemoveElement(coolantInCell, inContents.mass - want);
+                    }
                     if (taken.mass > Eps)
                     {
                         AddCoolant(taken.element, taken.mass, taken.temperature, taken.diseaseIdx, taken.diseaseCount);
@@ -561,7 +577,12 @@ namespace OniUtils
             if (free <= Eps) return;
 
             ConduitFlow.ConduitContents inContents = gasFlow.GetContents(gasInCell);
-            if (inContents.element == SimHashes.Vacuum || inContents.mass <= Eps) return;
+            if (inContents.element == SimHashes.Vacuum || inContents.mass <= 0f) return;
+            if (inContents.mass <= Eps)
+            {
+                gasFlow.RemoveElement(gasInCell, inContents.mass);
+                return;
+            }
 
             Element elem = ElementLoader.FindElementByHash(inContents.element);
             if (elem == null || !elem.IsGas) return;
@@ -573,6 +594,10 @@ namespace OniUtils
 
             float take = Mathf.Min(inContents.mass, free);
             ConduitFlow.ConduitContents taken = gasFlow.RemoveElement(gasInCell, take);
+            if (inContents.mass - take > 0f && inContents.mass - take <= Eps)
+            {
+                gasFlow.RemoveElement(gasInCell, inContents.mass - take);
+            }
             if (taken.mass <= Eps) return;
 
             if (gasMassKg <= Eps)

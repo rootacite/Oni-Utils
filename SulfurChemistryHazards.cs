@@ -37,14 +37,14 @@ namespace OniUtils
         private static float shcWater = 4.179f;
         private static float shcH2SO3 = 1.40f;
         private static float shcO2 = 1.005f;
+        private static float shcNH3 = 2.175f;
         private static bool shcReady;
 
         public static void RegisterStrings()
         {
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_ACIDCORROSION.NAME", "强酸腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_ACIDCORROSION.TOOLTIP",
-                "这名复制人所在格周围 3×3 范围内存在<b>硫酸</b>，正在迅速受到腐蚀伤害（每造成 1 点伤害消耗 1 千克硫酸）。\n" +
-                "穿戴<b>气压服</b>或<b>铅服</b>可免疫硫酸伤害。");
+                "这名复制人正在受到<b>硫酸</b>腐蚀！\n穿戴气压服或铅服可免疫。");
 
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_ACIDCORROSION.NAME", "被硫酸腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_ACIDCORROSION.DESCRIPTION",
@@ -63,10 +63,12 @@ namespace OniUtils
             Element water = ElementLoader.FindElementByHash(SimHashes.Water);
             Element h2so3 = ElementLoader.FindElementByHash(SulfurChemistryElements.SulfurousAcidHash);
             Element o2 = ElementLoader.FindElementByHash(SimHashes.Oxygen);
+            Element nh3 = ElementLoader.FindElementByHash(NitrogenChemistryElements.AmmoniaHash);
             if (so2 != null) shcSO2 = so2.specificHeatCapacity;
             if (water != null) shcWater = water.specificHeatCapacity;
             if (h2so3 != null) shcH2SO3 = h2so3.specificHeatCapacity;
             if (o2 != null) shcO2 = o2.specificHeatCapacity;
+            if (nh3 != null) shcNH3 = nh3.specificHeatCapacity;
             shcReady = true;
         }
 
@@ -142,7 +144,8 @@ namespace OniUtils
             mixedTemp = gasTemp;
             liquidHash = SimHashes.Vacuum;
 
-            if (!SulfurChemistryElements.EnsureIndices() || !Grid.IsValidCell(ventCell) || Grid.Solid[ventCell])
+            if (!ChemistryTickLock.IsReady() || !SulfurChemistryElements.EnsureIndices() || !Grid.IsValidCell(ventCell) || Grid.Solid[ventCell]
+                || SemiPermeableTileManager.IsSemiPermeableTile(ventCell))
             {
                 return false;
             }
@@ -192,6 +195,30 @@ namespace OniUtils
                 remainingLiquidMass = cellMass - usedLiquidMass;
                 productHash = SulfurChemistryElements.SulfuricAcidHash;
                 liquidHash = SulfurChemistryElements.SulfurousAcidHash;
+                return true;
+            }
+
+            if (NitrogenChemistryElements.EnsureIndices()
+                && gasHash == NitrogenChemistryElements.AmmoniaHash
+                && cellElemIdx == SulfurChemistryElements.WaterIdx)
+            {
+                float maxAbsorb = cellMass * NitrogenChemistryReactions.NH3PerWater;
+                absorbGasMass = gasMass > 0f ? Mathf.Min(gasMass, maxAbsorb) : Mathf.Min(1f, maxAbsorb);
+                if (absorbGasMass < MinMassKg)
+                {
+                    return false;
+                }
+
+                mixedTemp = SulfurChemistryReactions.CalculateMixedTemperature(cellMass, shcWater, cellTemp, absorbGasMass, shcNH3, gasTemp);
+                if (mixedTemp >= NitrogenChemistryElements.AmmoniaWaterDecompTempK)
+                {
+                    return false;
+                }
+
+                usedLiquidMass = absorbGasMass * NitrogenChemistryReactions.WaterPerNH3;
+                remainingLiquidMass = cellMass - usedLiquidMass;
+                productHash = NitrogenChemistryElements.AmmoniaWaterHash;
+                liquidHash = SimHashes.Water;
                 return true;
             }
 

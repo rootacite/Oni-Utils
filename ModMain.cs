@@ -28,6 +28,13 @@ namespace OniUtils
             ChlorAlkaliBuildings.RegisterStrings();
             CalciumCarbonateElements.RegisterStrings();
             CalciumCarbonateBuildings.RegisterStrings();
+            NitrogenChemistryElements.RegisterStrings();
+            NitrogenChemistryBuildings.RegisterStrings();
+            CyanideChemistryElements.RegisterStrings();
+            CyanideChemistryHazards.RegisterStrings();
+            CyanideChemistryBuildings.RegisterStrings();
+            ArgonElements.RegisterStrings();
+            SemiPermeableTileConfig.RegisterStrings();
             GypsumMedical.RegisterStrings();
             AcidCorrosion.RegisterStrings();
             DistillerRegistry.RegisterStrings();
@@ -108,6 +115,12 @@ namespace OniUtils
             ChlorAlkaliReactions.Reset();
             CalciumCarbonateElements.Reset();
             CalciumCarbonateReactions.Reset();
+            NitrogenChemistryElements.Reset();
+            NitrogenChemistryReactions.Reset();
+            CyanideChemistryElements.Reset();
+            CyanideChemistryReactions.Reset();
+            ArgonElements.Reset();
+            SemiPermeableTileManager.Reset();
             AcidCorrosion.Reset();
             ChemistryTickLock.Reset();
         }

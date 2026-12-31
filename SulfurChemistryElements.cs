@@ -24,7 +24,9 @@ namespace OniUtils
         public const string LiquidSulfurTrioxideId = "LiquidSulfurTrioxide";
         public const string SolidSulfurTrioxideId = "SolidSulfurTrioxide";
         public const string SulfurousAcidId = "SulfurousAcid";
+        public const string SulfurousAcidIceId = "SulfurousAcidIce";
         public const string SulfuricAcidId = "SulfuricAcid";
+        public const string SulfuricAcidIceId = "SulfuricAcidIce";
 
         public static int SdbmLower(string s)
         {
@@ -44,7 +46,9 @@ namespace OniUtils
         public static readonly SimHashes LiquidSulfurTrioxideHash = (SimHashes)SdbmLower(LiquidSulfurTrioxideId);
         public static readonly SimHashes SolidSulfurTrioxideHash = (SimHashes)SdbmLower(SolidSulfurTrioxideId);
         public static readonly SimHashes SulfurousAcidHash = (SimHashes)SdbmLower(SulfurousAcidId);
+        public static readonly SimHashes SulfurousAcidIceHash = (SimHashes)SdbmLower(SulfurousAcidIceId);
         public static readonly SimHashes SulfuricAcidHash = (SimHashes)SdbmLower(SulfuricAcidId);
+        public static readonly SimHashes SulfuricAcidIceHash = (SimHashes)SdbmLower(SulfuricAcidIceId);
 
         public static Tag SulfurDioxideTag { get; private set; }
         public static Tag LiquidSulfurDioxideTag { get; private set; }
@@ -53,7 +57,9 @@ namespace OniUtils
         public static Tag LiquidSulfurTrioxideTag { get; private set; }
         public static Tag SolidSulfurTrioxideTag { get; private set; }
         public static Tag SulfurousAcidTag { get; private set; }
+        public static Tag SulfurousAcidIceTag { get; private set; }
         public static Tag SulfuricAcidTag { get; private set; }
+        public static Tag SulfuricAcidIceTag { get; private set; }
 
         public static ushort SulfurDioxideIdx { get; private set; } = ushort.MaxValue;
         public static ushort SulfurTrioxideIdx { get; private set; } = ushort.MaxValue;
@@ -88,7 +94,9 @@ namespace OniUtils
         public static readonly Color32 LiquidSulfurTrioxideColor = new Color32(240, 232, 178, 255);
         public static readonly Color32 SolidSulfurTrioxideColor = new Color32(244, 240, 214, 255);
         public static readonly Color32 SulfurousAcidColor = new Color32(232, 214, 92, 255);
+        public static readonly Color32 SulfurousAcidIceColor = new Color32(226, 212, 126, 255);
         public static readonly Color32 SulfuricAcidColor = new Color32(182, 154, 28, 255);
+        public static readonly Color32 SulfuricAcidIceColor = new Color32(198, 174, 68, 255);
 
         private static bool indicesReady;
 
@@ -125,15 +133,22 @@ namespace OniUtils
 
             Strings.Add("STRINGS.ELEMENTS.SULFUROUSACID.NAME", "亚硫酸");
             Strings.Add("STRINGS.ELEMENTS.SULFUROUSACID.DESC",
-                "由二氧化硫溶于水形成的鹅黄色弱酸（纯品无法单独分离，按水溶液物性近似）。\n" +
-                "在 100 °C 时分解为<b>蒸汽</b>和<b>二氧化硫</b>；接触<b>氧气</b>时会被氧化为<b>硫酸</b>。");
+                "由二氧化硫溶于水形成的鹅黄色弱酸。\n" +
+                "在 100 °C 时分解为<b>蒸汽</b>和<b>二氧化硫</b>；接触<b>氧气</b>会被氧化为<b>硫酸</b>。");
+
+            Strings.Add("STRINGS.ELEMENTS.SULFUROUSACIDICE.NAME", "亚硫酸冰");
+            Strings.Add("STRINGS.ELEMENTS.SULFUROUSACIDICE.DESC",
+                "冷却至 -5 °C 以下冻结的鹅黄色亚硫酸固体，升温至 -5 °C 以上融化回<b>亚硫酸</b>。");
 
             Strings.Add("STRINGS.ELEMENTS.SULFURICACID.NAME", "硫酸");
             Strings.Add("STRINGS.ELEMENTS.SULFURICACID.DESC",
-                "粘稠的深鹅黄色强酸（按 98% 浓硫酸物性设定：密度 1.84 g/cm³，凝固点 3 °C，现实沸点约 337 °C）。\n" +
-                "无防护复制人浸泡其中会迅速受伤（速度远快于岩浆）。\n" +
-                "每秒腐蚀接触到的活性金属（建筑 4 HP/秒、自然砖与碎片 4%/秒，按实际占比消耗建造材料并放出<b>氢气</b>；铝、铁/钢、锌、钴、镍、铀等，铅会钝化），无论内外接触均无建筑豁免。\n" +
+                "粘稠的深鹅黄色强酸，会迅速腐蚀无防护复制人。\n" +
+                "持续腐蚀铝、铁/钢、锌、钴、镍、铀等活性金属并放出<b>氢气</b>，铅会钝化。\n" +
                 "在 600 °C 且周围空间充足时，分解为<b>三氧化硫</b>和<b>蒸汽</b>。");
+
+            Strings.Add("STRINGS.ELEMENTS.SULFURICACIDICE.NAME", "硫酸冰");
+            Strings.Add("STRINGS.ELEMENTS.SULFURICACIDICE.DESC",
+                "冷却至 3 °C 以下凝固的深鹅黄色硫酸晶体，升温至 3 °C 以上融化回<b>硫酸</b>。");
         }
 
         public static bool EnsureIndices()
@@ -241,9 +256,17 @@ namespace OniUtils
                 SulfurousAcidColor, SulfurousAcidColor, SulfurousAcidColor,
                 usesCaustics: true, texture: Substance.SubstanceTexture.None, isOpaqueLiquid: false);
 
+            EnsureSubstance(baseTable, list, solidChlorineTemplate ?? chlorineTemplate, SulfurousAcidIceHash,
+                SulfurousAcidIceColor, SulfurousAcidIceColor, SulfurousAcidIceColor,
+                usesCaustics: false, texture: Substance.SubstanceTexture.None, isOpaqueLiquid: false);
+
             EnsureSubstance(baseTable, list, waterTemplate, SulfuricAcidHash,
                 SulfuricAcidColor, SulfuricAcidColor, SulfuricAcidColor,
                 usesCaustics: true, texture: Substance.SubstanceTexture.Thick, isOpaqueLiquid: false);
+
+            EnsureSubstance(baseTable, list, solidChlorineTemplate ?? chlorineTemplate, SulfuricAcidIceHash,
+                SulfuricAcidIceColor, SulfuricAcidIceColor, SulfuricAcidIceColor,
+                usesCaustics: false, texture: Substance.SubstanceTexture.None, isOpaqueLiquid: false);
         }
 
         private static void EnsureSubstance(
@@ -501,7 +524,7 @@ namespace OniUtils
                     entryType, SulfurousAcidId, Element.State.Liquid,
                     specificHeatCapacity: 1.40f, thermalConductivity: 0.55f, molarMass: MolarMassH2SO3,
                     defaultTemp: 300f, defaultMass: 1000f, defaultPressure: 0f, maxMass: 1000f,
-                    lowTemp: 268.15f, lowTempTarget: null,
+                    lowTemp: 268.15f, lowTempTarget: SulfurousAcidIceId,
                     highTemp: 373.15f, highTempTarget: null,
                     flow: 0f, liquidCompression: 1.01f, speed: 120f,
                     minHorizontalFlow: 0.01f, minVerticalFlow: 0.01f,
@@ -511,6 +534,23 @@ namespace OniUtils
                     locId: "STRINGS.ELEMENTS.SULFUROUSACID.NAME"));
             }
 
+            if (!existing.Contains(SulfurousAcidIceId))
+            {
+                resultList.Add(CreateEntry(
+                    entryType, SulfurousAcidIceId, Element.State.Solid,
+                    specificHeatCapacity: 1.25f, thermalConductivity: 1.20f, molarMass: MolarMassH2SO3,
+                    defaultTemp: 255f, defaultMass: 1000f, defaultPressure: 0f, maxMass: 1050f,
+                    lowTemp: 0f, lowTempTarget: null,
+                    highTemp: 268.15f, highTempTarget: SulfurousAcidId,
+                    flow: 0f, liquidCompression: 1f, speed: 0f,
+                    minHorizontalFlow: 0f, minVerticalFlow: 0f,
+                    solidAreaMult: 1f, liquidAreaMult: 1f, gasAreaMult: 1f,
+                    lightAbs: 0.70f, radAbs: 0.80f,
+                    materialCategory: "Liquifiable",
+                    locId: "STRINGS.ELEMENTS.SULFUROUSACIDICE.NAME",
+                    strength: 0.25f, hardness: 15));
+            }
+
             // Sulfuric Acid (98% conc.: density 1.84 g/cm³, Cp = 1.42 J/(g·K), k = 0.33 W/(m·K), mp ≈ 3 °C, decomp 600 °C handled by C#)
             if (!existing.Contains(SulfuricAcidId))
             {
@@ -518,7 +558,7 @@ namespace OniUtils
                     entryType, SulfuricAcidId, Element.State.Liquid,
                     specificHeatCapacity: 1.42f, thermalConductivity: 0.33f, molarMass: MolarMassH2SO4,
                     defaultTemp: 300f, defaultMass: 1840f, defaultPressure: 0f, maxMass: 1840f,
-                    lowTemp: 276.15f, lowTempTarget: null,
+                    lowTemp: 276.15f, lowTempTarget: SulfuricAcidIceId,
                     highTemp: 873.15f, highTempTarget: null,
                     flow: 0f, liquidCompression: 1.01f, speed: 50f,
                     minHorizontalFlow: 0.1f, minVerticalFlow: 0.1f,
@@ -526,6 +566,23 @@ namespace OniUtils
                     lightAbs: 0.45f, radAbs: 0.85f,
                     materialCategory: null,
                     locId: "STRINGS.ELEMENTS.SULFURICACID.NAME"));
+            }
+
+            if (!existing.Contains(SulfuricAcidIceId))
+            {
+                resultList.Add(CreateEntry(
+                    entryType, SulfuricAcidIceId, Element.State.Solid,
+                    specificHeatCapacity: 1.15f, thermalConductivity: 0.90f, molarMass: MolarMassH2SO4,
+                    defaultTemp: 260f, defaultMass: 1840f, defaultPressure: 0f, maxMass: 1960f,
+                    lowTemp: 0f, lowTempTarget: null,
+                    highTemp: 276.15f, highTempTarget: SulfuricAcidId,
+                    flow: 0f, liquidCompression: 1f, speed: 0f,
+                    minHorizontalFlow: 0f, minVerticalFlow: 0f,
+                    solidAreaMult: 1f, liquidAreaMult: 1f, gasAreaMult: 1f,
+                    lightAbs: 0.80f, radAbs: 0.85f,
+                    materialCategory: "Liquifiable",
+                    locId: "STRINGS.ELEMENTS.SULFURICACIDICE.NAME",
+                    strength: 0.35f, hardness: 20));
             }
         }
 
@@ -541,7 +598,9 @@ namespace OniUtils
             RegisterOneTag(simHashToTag, LiquidSulfurTrioxideId, LiquidSulfurTrioxideHash, out Tag lso3Tag);
             RegisterOneTag(simHashToTag, SolidSulfurTrioxideId, SolidSulfurTrioxideHash, out Tag sso3Tag);
             RegisterOneTag(simHashToTag, SulfurousAcidId, SulfurousAcidHash, out Tag h2so3Tag);
+            RegisterOneTag(simHashToTag, SulfurousAcidIceId, SulfurousAcidIceHash, out Tag h2so3IceTag);
             RegisterOneTag(simHashToTag, SulfuricAcidId, SulfuricAcidHash, out Tag h2so4Tag);
+            RegisterOneTag(simHashToTag, SulfuricAcidIceId, SulfuricAcidIceHash, out Tag h2so4IceTag);
 
             SulfurDioxideTag = so2Tag;
             LiquidSulfurDioxideTag = lso2Tag;
@@ -550,7 +609,9 @@ namespace OniUtils
             LiquidSulfurTrioxideTag = lso3Tag;
             SolidSulfurTrioxideTag = sso3Tag;
             SulfurousAcidTag = h2so3Tag;
+            SulfurousAcidIceTag = h2so3IceTag;
             SulfuricAcidTag = h2so4Tag;
+            SulfuricAcidIceTag = h2so4IceTag;
 
             indicesReady = false;
             EnsureIndices();

@@ -43,7 +43,7 @@ namespace OniUtils
                 "• 二氧化硫 + 水 → 亚硫酸\n" +
                 "• 氧气 + 亚硫酸 → 硫酸\n" +
                 "• 氯气 + 水 → 氯水\n" +
-                "• 氯气 + 亚硫酸 → 液态三氧化硫（超出 16.9~44.9°C 会凝固或汽化爆管） + 氯化氢\n" +
+                "• 氯气 + 亚硫酸 → 液态三氧化硫（16.9–44.9 °C）+ 氯化氢\n" +
                 "• 氯气 + 氢氧化钠溶液 → 浓盐水 + 水 + 漂白石\n" +
                 "• 氯化氢 + 水 → 盐酸\n" +
                 "• 氯化氢 + 氢氧化钠溶液 → 浓盐水（放热）\n" +
@@ -53,7 +53,13 @@ namespace OniUtils
                 "• 三氧化硫 + 氢氧化钠溶液 → 水 + 硫酸钠\n" +
                 "• 二氧化硫 + 碳酸钠溶液 → 水 + 亚硫酸钠 + 二氧化碳\n" +
                 "• 三氧化硫 + 碳酸钠溶液 → 水 + 硫酸钠 + 二氧化碳\n" +
-                "• 氯化氢 + 碳酸钠溶液 → 浓盐水 + 二氧化碳";
+                "• 氯化氢 + 碳酸钠溶液 → 浓盐水 + 二氧化碳\n" +
+                "• 氨气 + 水 → 氨水\n" +
+                "• 氨气 + 盐酸 → 水 + 氯化铵\n" +
+                "• 氯化氢 + 氨水 → 水 + 氯化铵\n" +
+                "• 氨气 + 硫酸 → 硫酸铵\n" +
+                "• 三氧化硫 + 氨水 → 水 + 硫酸铵\n" +
+                "• 氰化氢 + 氢氧化钠溶液 → 水 + 氰化钠";
 
             Strings.Add("STRINGS.BUILDINGS.PREFABS.CO2SCRUBBER.NAME", name);
             Strings.Add("STRINGS.BUILDINGS.PREFABS.CO2SCRUBBER.DESC", desc);
@@ -237,6 +243,53 @@ namespace OniUtils
                     LiquidIn = CalciumCarbonateElements.SodiumCarbonateSolutionHash, LiquidInRate = 1.000f,
                     LiquidOut = SimHashes.Brine, LiquidOutRate = CalciumCarbonateReactions.BrineOutPerNa2CO3AqHCl,
                     GasOut1 = SimHashes.CarbonDioxide, GasOut1Rate = CalciumCarbonateReactions.CO2PerNa2CO3AqHCl
+                },
+                // 16. NH3(g) + H2O -> AmmoniaWater(25%)
+                new ScrubberRecipe
+                {
+                    GasIn = NitrogenChemistryElements.AmmoniaHash, GasRate = NitrogenChemistryReactions.NH3PerWater,
+                    LiquidIn = SimHashes.Water, LiquidInRate = 1.000f,
+                    LiquidOut = NitrogenChemistryElements.AmmoniaWaterHash, LiquidOutRate = 1.000f + NitrogenChemistryReactions.NH3PerWater
+                },
+                // 17. NH3(g) + HCl(aq, 20.2%) -> Water + NH4Cl(s)
+                new ScrubberRecipe
+                {
+                    GasIn = NitrogenChemistryElements.AmmoniaHash, GasRate = NitrogenChemistryReactions.NH3GasPerHClAq,
+                    LiquidIn = ChlorAlkaliElements.HydrochloricAcidHash, LiquidInRate = 1.000f,
+                    LiquidOut = SimHashes.Water, LiquidOutRate = NitrogenChemistryReactions.WaterOutPerHClAqNH3,
+                    SolidOut = NitrogenChemistryElements.AmmoniumChlorideHash, SolidOutRate = NitrogenChemistryReactions.NH4ClPerHClAq
+                },
+                // 18. HCl(g) + NH3(aq, 25%) -> Water + NH4Cl(s)
+                new ScrubberRecipe
+                {
+                    GasIn = ChlorAlkaliElements.HydrogenChlorideHash, GasRate = NitrogenChemistryReactions.HClGasPerNH3Aq,
+                    LiquidIn = NitrogenChemistryElements.AmmoniaWaterHash, LiquidInRate = 1.000f,
+                    LiquidOut = SimHashes.Water, LiquidOutRate = NitrogenChemistryReactions.WaterOutPerNH3AqHClGas,
+                    SolidOut = NitrogenChemistryElements.AmmoniumChlorideHash, SolidOutRate = NitrogenChemistryReactions.NH4ClPerNH3AqHClGas
+                },
+                // 19. 2 NH3(g) + H2SO4 -> (NH4)2SO4(s)
+                new ScrubberRecipe
+                {
+                    GasIn = NitrogenChemistryElements.AmmoniaHash, GasRate = NitrogenChemistryReactions.NH3GasPerH2SO4,
+                    LiquidIn = SulfurChemistryElements.SulfuricAcidHash, LiquidInRate = 1.000f,
+                    LiquidOut = SimHashes.Vacuum, LiquidOutRate = 0f,
+                    SolidOut = NitrogenChemistryElements.AmmoniumSulfateHash, SolidOutRate = NitrogenChemistryReactions.AmmSulfatePerH2SO4
+                },
+                // 20. SO3(g) + 2 NH3(aq, 25%) -> Water + (NH4)2SO4(s)
+                new ScrubberRecipe
+                {
+                    GasIn = SulfurChemistryElements.SulfurTrioxideHash, GasRate = 1.000f / NitrogenChemistryReactions.NH3AqPerSO3,
+                    LiquidIn = NitrogenChemistryElements.AmmoniaWaterHash, LiquidInRate = 1.000f,
+                    LiquidOut = SimHashes.Water, LiquidOutRate = NitrogenChemistryReactions.WaterOutPerSO3NH3Aq / NitrogenChemistryReactions.NH3AqPerSO3,
+                    SolidOut = NitrogenChemistryElements.AmmoniumSulfateHash, SolidOutRate = NitrogenChemistryReactions.AmmSulfatePerSO3 / NitrogenChemistryReactions.NH3AqPerSO3
+                },
+                // 21. HCN(g) + NaOH(aq, 25.26%) -> Water + NaCN(s)
+                new ScrubberRecipe
+                {
+                    GasIn = CyanideChemistryElements.HydrogenCyanideHash, GasRate = CyanideChemistryReactions.HCNPerNaOHAq,
+                    LiquidIn = ChlorAlkaliElements.SodiumHydroxideSolutionHash, LiquidInRate = 1.000f,
+                    LiquidOut = SimHashes.Water, LiquidOutRate = CyanideChemistryReactions.WaterOutPerNaOHAqHCN,
+                    SolidOut = CyanideChemistryElements.SodiumCyanideHash, SolidOutRate = CyanideChemistryReactions.NaCNPerNaOHAq
                 }
             };
             return recipes;
@@ -282,7 +335,9 @@ namespace OniUtils
                 return;
             }
 
-            if (!SulfurChemistryElements.EnsureIndices() || !ChlorAlkaliElements.EnsureIndices() || !CalciumCarbonateElements.EnsureIndices())
+            if (!SulfurChemistryElements.EnsureIndices() || !ChlorAlkaliElements.EnsureIndices()
+                || !CalciumCarbonateElements.EnsureIndices() || !NitrogenChemistryElements.EnsureIndices()
+                || !CyanideChemistryElements.EnsureIndices())
             {
                 operational.SetActive(false);
                 return;
@@ -363,8 +418,11 @@ namespace OniUtils
             inStorage.ConsumeIgnoringDisease(r.LiquidIn.CreateTag(), liqUsed);
 
             // Emit liquid product(s) to dedicated output storage
-            float liqOutMass = r.LiquidOutRate * dt * scale;
-            outStorage.AddLiquid(r.LiquidOut, liqOutMass, outTemp, byte.MaxValue, 0, keep_zero_mass: false);
+            if (r.LiquidOutRate > 0f && r.LiquidOut != SimHashes.Vacuum)
+            {
+                float liqOutMass = r.LiquidOutRate * dt * scale;
+                outStorage.AddLiquid(r.LiquidOut, liqOutMass, outTemp, byte.MaxValue, 0, keep_zero_mass: false);
+            }
             if (r.LiquidOut2Rate > 0f && r.LiquidOut2 != SimHashes.Vacuum)
             {
                 float liqOut2Mass = r.LiquidOut2Rate * dt * scale;
@@ -455,7 +513,9 @@ namespace OniUtils
                 operational?.SetActive(false);
                 return;
             }
-            if (!SulfurChemistryElements.EnsureIndices() || !ChlorAlkaliElements.EnsureIndices() || !CalciumCarbonateElements.EnsureIndices())
+            if (!SulfurChemistryElements.EnsureIndices() || !ChlorAlkaliElements.EnsureIndices()
+                || !CalciumCarbonateElements.EnsureIndices() || !NitrogenChemistryElements.EnsureIndices()
+                || !CyanideChemistryElements.EnsureIndices())
             {
                 SetOverpressured(false);
                 operational.SetActive(false);
@@ -544,8 +604,18 @@ namespace OniUtils
                 storage.ConsumeIgnoringDisease(SimHashes.Brine.CreateTag(), consume);
                 SimMessages.AddRemoveSubstance(emitCell, SimHashes.Hydrogen, CellEventLogger.Instance.ExhaustSimUpdate, consume * BrineH2Frac, outTemp, byte.MaxValue, 0);
                 SimMessages.AddRemoveSubstance(emitCell, SimHashes.ChlorineGas, CellEventLogger.Instance.ExhaustSimUpdate, consume * BrineCl2Frac, outTemp, byte.MaxValue, 0);
-                // Leak NaOH solution directly at base cell (0,0) -> floods unless placed on mesh tiles!
-                SimMessages.AddRemoveSubstance(baseCell, ChlorAlkaliElements.SodiumHydroxideSolutionHash, CellEventLogger.Instance.ExhaustSimUpdate, consume * BrineNaOHAqFrac, outTemp, byte.MaxValue, 0);
+                // Leak NaOH solution directly into a semi-permeable tile beneath the electrolyzer if present, else base cell (0,0).
+                int leakCell = SemiPermeableTileManager.RedirectBuildingWideLiquidEmitCell(baseCell, 2, ChlorAlkaliElements.SodiumHydroxideSolutionHash);
+                if (DebugHandler.enabled && leakCell == baseCell && (SemiPermeableTileManager.IsSemiPermeableTile(Grid.CellBelow(baseCell)) || SemiPermeableTileManager.IsSemiPermeableTile(Grid.CellBelow(Grid.OffsetCell(baseCell, new CellOffset(1, 0))))))
+                {
+                    int b0 = Grid.CellBelow(baseCell);
+                    int b1 = Grid.CellBelow(Grid.OffsetCell(baseCell, new CellOffset(1, 0)));
+                    int w = Grid.WidthInCells;
+                    string e0 = Grid.IsValidCell(b0) && Grid.Element[b0] != null ? Grid.Element[b0].id.ToString() : "invalid";
+                    string e1 = Grid.IsValidCell(b1) && Grid.Element[b1] != null ? Grid.Element[b1].id.ToString() : "invalid";
+                    Debug.Log($"[Oni-Utils][SemiPermDebug] DualElectrolyzer FAILED redirect to below! base=({baseCell % w},{baseCell / w}) b0=({b0 % w},{b0 / w}):{e0}={Grid.Mass[b0]:F3}kg(semi={SemiPermeableTileManager.IsSemiPermeableTile(b0)}) b1=({b1 % w},{b1 / w}):{e1}={Grid.Mass[b1]:F3}kg(semi={SemiPermeableTileManager.IsSemiPermeableTile(b1)})");
+                }
+                SimMessages.AddRemoveSubstance(leakCell, ChlorAlkaliElements.SodiumHydroxideSolutionHash, CellEventLogger.Instance.ExhaustSimUpdate, consume * BrineNaOHAqFrac, outTemp, byte.MaxValue, 0);
             }
 
             electrolyzer.UpdateMeter();

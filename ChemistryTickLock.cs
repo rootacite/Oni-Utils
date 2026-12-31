@@ -17,6 +17,24 @@ namespace OniUtils
         private static readonly Dictionary<int, float> pendingLiquidAdd = new Dictionary<int, float>();
         private static readonly Dictionary<int, float> pendingGasConsume = new Dictionary<int, float>();
 
+        // Post-load grace period (game simulation seconds) so SemiPermeableTile markers and Grid finish settling
+        // before any open-world chemical reactions run.
+        public const float LoadGraceSeconds = 3.0f;
+        private static float graceElapsed;
+
+        public static bool IsReady()
+        {
+            return graceElapsed >= LoadGraceSeconds;
+        }
+
+        public static void AdvanceGrace(float dt)
+        {
+            if (dt > 0f && graceElapsed < LoadGraceSeconds)
+            {
+                graceElapsed += dt;
+            }
+        }
+
         public static void EnsureFrame()
         {
             int count = Grid.CellCount;
@@ -54,6 +72,7 @@ namespace OniUtils
             cellStamp = null;
             pendingLiquidAdd.Clear();
             pendingGasConsume.Clear();
+            graceElapsed = 0f;
         }
 
         public static bool IsCellLocked(int cell)
@@ -114,6 +133,24 @@ namespace OniUtils
             EnsureFrame();
             pendingGasConsume.TryGetValue(cell, out float cur);
             pendingGasConsume[cell] = cur + mass;
+        }
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(Game), "SimEveryTick")]
+    public static class Game_SimEveryTick_ChemistryGrace_Patch
+    {
+        public static void Prefix(float dt)
+        {
+            ChemistryTickLock.AdvanceGrace(dt);
+        }
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(Game), "OnSpawn")]
+    public static class Game_OnSpawn_ChemistryGrace_Patch
+    {
+        public static void Postfix()
+        {
+            ChemistryTickLock.Reset();
         }
     }
 }

@@ -231,9 +231,9 @@ namespace OniUtils
         public float CurrentPowerW => Mathf.Clamp(targetPowerW > 0f ? targetPowerW : DefaultPowerW, MinPowerW, MaxPowerW);
         public float CurrentHeatingRateKWs => CurrentPowerW * HeatKWsPerWatt;
 
-        public bool TryGetAcidInfo(out bool isH2SO4, out float availKg, out float tempK)
+        public bool TryGetCorrosiveInfo(out AcidCorrosion.CorrosiveAgent agent, out float availKg, out float tempK)
         {
-            isH2SO4 = false;
+            agent = default;
             availKg = 0f;
             tempK = primaryElement != null ? primaryElement.Temperature : 293.15f;
             if (liquidQueue == null || liquidQueue.Count == 0)
@@ -243,37 +243,50 @@ namespace OniUtils
 
             int h2so4Hash = (int)SulfurChemistryElements.SulfuricAcidHash;
             int hclHash = (int)ChlorAlkaliElements.HydrochloricAcidHash;
+            int naohHash = (int)ChlorAlkaliElements.SodiumHydroxideSolutionHash;
             float h2so4Mass = 0f;
             float hclMass = 0f;
+            float naohMass = 0f;
             for (int i = 0; i < liquidQueue.Count; i++)
             {
                 MatterPacket pkt = liquidQueue[i];
                 if (pkt.ElementHash == h2so4Hash) h2so4Mass += pkt.MassKg;
                 else if (pkt.ElementHash == hclHash) hclMass += pkt.MassKg;
+                else if (pkt.ElementHash == naohHash) naohMass += pkt.MassKg;
             }
 
             if (h2so4Mass > Eps)
             {
-                isH2SO4 = true;
+                agent = AcidCorrosion.CorrosiveAgent.SulfuricAcid;
                 availKg = h2so4Mass;
                 return true;
             }
             if (hclMass > Eps)
             {
-                isH2SO4 = false;
+                agent = AcidCorrosion.CorrosiveAgent.HydrochloricAcid;
                 availKg = hclMass;
+                return true;
+            }
+            if (naohMass > Eps)
+            {
+                agent = AcidCorrosion.CorrosiveAgent.SodiumHydroxideSolution;
+                availKg = naohMass;
                 return true;
             }
             return false;
         }
 
-        public void ConsumeAcidMass(bool isH2SO4, float amountKg)
+        public void ConsumeCorrosiveMass(AcidCorrosion.CorrosiveAgent agent, float amountKg)
         {
             if (liquidQueue == null || amountKg <= Eps)
             {
                 return;
             }
-            int targetHash = (int)(isH2SO4 ? SulfurChemistryElements.SulfuricAcidHash : ChlorAlkaliElements.HydrochloricAcidHash);
+            int targetHash = agent == AcidCorrosion.CorrosiveAgent.SulfuricAcid
+                ? (int)SulfurChemistryElements.SulfuricAcidHash
+                : agent == AcidCorrosion.CorrosiveAgent.HydrochloricAcid
+                    ? (int)ChlorAlkaliElements.HydrochloricAcidHash
+                    : (int)ChlorAlkaliElements.SodiumHydroxideSolutionHash;
             float left = amountKg;
             for (int i = liquidQueue.Count - 1; i >= 0 && left > Eps; i--)
             {
@@ -726,8 +739,15 @@ namespace OniUtils
             }
 
             ConduitFlow.ConduitContents contents = flow.GetContents(liquidInCell);
-            if (contents.element == SimHashes.Vacuum || contents.mass <= Eps)
+            if (contents.element == SimHashes.Vacuum || contents.mass <= 0f)
             {
+                return;
+            }
+
+            // Clear trace microgram packets (0 < mass <= Eps) so they never permanently stall the input pipe.
+            if (contents.mass <= Eps)
+            {
+                flow.RemoveElement(liquidInCell, contents.mass);
                 return;
             }
 
@@ -739,6 +759,10 @@ namespace OniUtils
 
             float take = Mathf.Min(contents.mass, free);
             ConduitFlow.ConduitContents taken = flow.RemoveElement(liquidInCell, take);
+            if (contents.mass - take > 0f && contents.mass - take <= Eps)
+            {
+                flow.RemoveElement(liquidInCell, contents.mass - take);
+            }
             if (taken.mass <= Eps)
             {
                 return;
@@ -1178,6 +1202,8 @@ namespace OniUtils
             if (hash == ChlorAlkaliElements.HydrochloricAcidHash) return ChlorAlkaliElements.HClDecompTempK;
             if (hash == ChlorAlkaliElements.SodiumHydroxideSolutionHash) return ChlorAlkaliElements.NaOHSolutionBoilTempK;
             if (hash == CalciumCarbonateElements.SodiumCarbonateSolutionHash) return CalciumCarbonateElements.Na2CO3SolutionBoilTempK;
+            if (hash == NitrogenChemistryElements.SuspendedDirtyWaterHash) return NitrogenChemistryElements.SuspendedDirtyWaterBoilTempK;
+            if (hash == NitrogenChemistryElements.AmmoniaWaterHash) return NitrogenChemistryElements.AmmoniaWaterDecompTempK;
             return elem.highTemp;
         }
 
@@ -1188,7 +1214,9 @@ namespace OniUtils
                 || hash == ChlorAlkaliElements.ChlorineWaterHash
                 || hash == ChlorAlkaliElements.HydrochloricAcidHash
                 || hash == ChlorAlkaliElements.SodiumHydroxideSolutionHash
-                || hash == CalciumCarbonateElements.SodiumCarbonateSolutionHash)
+                || hash == CalciumCarbonateElements.SodiumCarbonateSolutionHash
+                || hash == NitrogenChemistryElements.SuspendedDirtyWaterHash
+                || hash == NitrogenChemistryElements.AmmoniaWaterHash)
             {
                 return true;
             }
@@ -1255,6 +1283,24 @@ namespace OniUtils
                 float steamMass = m - na2co3Mass;
                 QueueGas(SimHashes.Steam, steamMass, t, byte.MaxValue, 0);
                 StoreSolid(CalciumCarbonateElements.SodiumCarbonateHash, na2co3Mass, t, byte.MaxValue, 0);
+                return true;
+            }
+            if (hash == NitrogenChemistryElements.SuspendedDirtyWaterHash)
+            {
+                float steamMass = m * NitrogenChemistryElements.SuspendedDirtyWaterSteamFrac;
+                float ureaMass = m * NitrogenChemistryElements.SuspendedDirtyWaterUreaFrac;
+                float dirtMass = Mathf.Max(0f, m - steamMass - ureaMass);
+                QueueGas(SimHashes.Steam, steamMass, t, byte.MaxValue, 0);
+                StoreSolid(NitrogenChemistryElements.UreaHash, ureaMass, t, byte.MaxValue, 0);
+                StoreSolid(SimHashes.Dirt, dirtMass, t, byte.MaxValue, 0);
+                return true;
+            }
+            if (hash == NitrogenChemistryElements.AmmoniaWaterHash)
+            {
+                float nh3Mass = m * NitrogenChemistryElements.AmmoniaWaterMassFrac;
+                float steamMass = m - nh3Mass;
+                QueueGas(NitrogenChemistryElements.AmmoniaHash, nh3Mass, t, byte.MaxValue, 0);
+                QueueGas(SimHashes.Steam, steamMass, t, byte.MaxValue, 0);
                 return true;
             }
             return false;

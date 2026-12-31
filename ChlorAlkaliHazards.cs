@@ -31,19 +31,19 @@ namespace OniUtils
         {
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_HCLCORROSION.NAME", "盐酸腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_HCLCORROSION.TOOLTIP",
-                "这名复制人正浸泡在<b>盐酸</b>中，正在迅速受到强酸腐蚀伤害（每造成 1 点伤害消耗 1 千克盐酸）。\n穿戴<b>气压服</b>或<b>铅服</b>可免疫。");
+                "这名复制人正在受到<b>盐酸</b>腐蚀！\n穿戴气压服或铅服可免疫。");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_HCLCORROSION.NAME", "被盐酸腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_HCLCORROSION.DESCRIPTION", "{Target}在盐酸中被腐蚀殆尽。");
 
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_NAOHCORROSION.NAME", "强碱腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_NAOHCORROSION.TOOLTIP",
-                "这名复制人正浸泡在<b>氢氧化钠溶液</b>中，正在迅速受到强碱灼伤（每造成 1 点伤害消耗 1 千克溶液）。\n穿戴<b>气压服</b>或<b>铅服</b>可免疫。");
+                "这名复制人正在受到<b>氢氧化钠溶液</b>灼蚀！\n穿戴气压服或铅服可免疫。");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_NAOHCORROSION.NAME", "被氢氧化钠溶液腐蚀");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_NAOHCORROSION.DESCRIPTION", "{Target}在强碱溶液中被严重灼蚀。");
 
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_MOLTENNAOHCORROSION.NAME", "熔碱烧蚀");
             Strings.Add("STRINGS.DUPLICANTS.STATUSITEMS.ONIUTILS_MOLTENNAOHCORROSION.TOOLTIP",
-                "这名复制人正浸泡在<b>熔融氢氧化钠</b>中，正在遭到剧烈烧蚀（每造成 1 点伤害消耗 1 千克熔融氢氧化钠）。\n穿戴<b>气压服</b>或<b>铅服</b>可免疫。");
+                "这名复制人正在受到<b>熔融氢氧化钠</b>烧蚀！\n穿戴气压服或铅服可免疫。");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_MOLTENNAOHCORROSION.NAME", "被熔融氢氧化钠烧蚀");
             Strings.Add("STRINGS.DUPLICANTS.DEATHS.ONIUTILS_MOLTENNAOHCORROSION.DESCRIPTION", "{Target}在熔融氢氧化钠中化为了残渣。");
         }

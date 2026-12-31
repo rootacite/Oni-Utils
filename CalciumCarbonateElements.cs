@@ -32,6 +32,7 @@ namespace OniUtils
         public const string CalciumOxideGasId = "CalciumOxideGas";
         public const string CalciumHydroxideId = "CalciumHydroxide";
         public const string SodiumCarbonateSolutionId = "SodiumCarbonateSolution";
+        public const string SodiumCarbonateIceId = "SodiumCarbonateIce";
         public const string SodiumCarbonateId = "SodiumCarbonate";
         public const string MoltenSodiumCarbonateId = "MoltenSodiumCarbonate";
         public const string SodiumCarbonateGasId = "SodiumCarbonateGas";
@@ -47,6 +48,7 @@ namespace OniUtils
         public static readonly SimHashes CalciumOxideGasHash = (SimHashes)SulfurChemistryElements.SdbmLower(CalciumOxideGasId);
         public static readonly SimHashes CalciumHydroxideHash = (SimHashes)SulfurChemistryElements.SdbmLower(CalciumHydroxideId);
         public static readonly SimHashes SodiumCarbonateSolutionHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumCarbonateSolutionId);
+        public static readonly SimHashes SodiumCarbonateIceHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumCarbonateIceId);
         public static readonly SimHashes SodiumCarbonateHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumCarbonateId);
         public static readonly SimHashes MoltenSodiumCarbonateHash = (SimHashes)SulfurChemistryElements.SdbmLower(MoltenSodiumCarbonateId);
         public static readonly SimHashes SodiumCarbonateGasHash = (SimHashes)SulfurChemistryElements.SdbmLower(SodiumCarbonateGasId);
@@ -62,6 +64,7 @@ namespace OniUtils
         public static Tag CalciumOxideGasTag { get; private set; }
         public static Tag CalciumHydroxideTag { get; private set; }
         public static Tag SodiumCarbonateSolutionTag { get; private set; }
+        public static Tag SodiumCarbonateIceTag { get; private set; }
         public static Tag SodiumCarbonateTag { get; private set; }
         public static Tag MoltenSodiumCarbonateTag { get; private set; }
         public static Tag SodiumCarbonateGasTag { get; private set; }
@@ -108,6 +111,7 @@ namespace OniUtils
         public static readonly Color32 CalciumOxideGasColor = new Color32(248, 242, 226, 255);
         public static readonly Color32 CalciumHydroxideColor = new Color32(238, 240, 236, 255);
         public static readonly Color32 Na2CO3SolutionColor = new Color32(196, 232, 242, 255);
+        public static readonly Color32 Na2CO3IceColor = new Color32(214, 236, 244, 255);
         public static readonly Color32 SodiumCarbonateColor = new Color32(235, 242, 246, 255);
         public static readonly Color32 MoltenSodiumCarbonateColor = new Color32(232, 238, 242, 255);
         public static readonly Color32 SodiumCarbonateGasColor = new Color32(236, 242, 246, 255);
@@ -142,8 +146,12 @@ namespace OniUtils
 
             Strings.Add("STRINGS.ELEMENTS.SODIUMCARBONATESOLUTION.NAME", "碳酸钠溶液");
             Strings.Add("STRINGS.ELEMENTS.SODIUMCARBONATESOLUTION.DESC",
-                "淡蓝色碱性溶液（约 29.39 wt%，与 25.26% 氢氧化钠溶液吸收二氧化碳产物精确配平）。\n" +
-                "在 105 °C 时沸腾分离为<b>蒸汽</b>和<b>碳酸钠</b>固体；可与<b>氢氧化钙</b>苛化再生<b>氢氧化钠溶液</b>，或与各类酸反应放出<b>二氧化碳</b>。");
+                "淡蓝色碱性溶液。\n" +
+                "在 105 °C 时沸腾分离为<b>蒸汽</b>和<b>碳酸钠</b>固体；可与<b>氢氧化钙</b>苛化再生<b>氢氧化钠溶液</b>，或与酸反应放出<b>二氧化碳</b>。");
+
+            Strings.Add("STRINGS.ELEMENTS.SODIUMCARBONATEICE.NAME", "碱冰");
+            Strings.Add("STRINGS.ELEMENTS.SODIUMCARBONATEICE.DESC",
+                "冷却至 -2.1 °C 以下冻结的淡蓝色碳酸钠溶液冰体，升温至 -2.1 °C 以上融化回<b>碳酸钠溶液</b>。");
 
             Strings.Add("STRINGS.ELEMENTS.SODIUMCARBONATE.NAME", "碳酸钠");
             Strings.Add("STRINGS.ELEMENTS.SODIUMCARBONATE.DESC",
@@ -253,6 +261,7 @@ namespace OniUtils
             EnsureSubstance(baseTable, list, saltTemplate, CalciumHydroxideHash, CalciumHydroxideColor, false, Substance.SubstanceTexture.None, false);
 
             EnsureSubstance(baseTable, list, waterTemplate, SodiumCarbonateSolutionHash, Na2CO3SolutionColor, true, Substance.SubstanceTexture.None, false);
+            EnsureSubstance(baseTable, list, saltTemplate, SodiumCarbonateIceHash, Na2CO3IceColor, false, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, saltTemplate, SodiumCarbonateHash, SodiumCarbonateColor, false, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, waterTemplate, MoltenSodiumCarbonateHash, MoltenSodiumCarbonateColor, true, Substance.SubstanceTexture.Thick, false);
             EnsureSubstance(baseTable, list, gasTemplate, SodiumCarbonateGasHash, SodiumCarbonateGasColor, false, Substance.SubstanceTexture.None, false);
@@ -427,8 +436,11 @@ namespace OniUtils
 
             // 3. Sodium Carbonate Solution (29.385 wt%): boils at 105 °C (378.15 K) via C# & Distiller -> Steam + Na2CO3
             AddIfMissing(SodiumCarbonateSolutionId, Element.State.Liquid, 3.30f, 0.58f, MolarMassNa2CO3,
-                298.15f, 1320f, 0f, 1320f, 271.05f, null, 378.15f, null,
+                298.15f, 1320f, 0f, 1320f, 271.05f, SodiumCarbonateIceId, 378.15f, null,
                 0f, 110f, 0.01f, 0.01f, 0.28f, 0.80f, null);
+            AddIfMissing(SodiumCarbonateIceId, Element.State.Solid, 1.85f, 1.90f, MolarMassNa2CO3,
+                260f, 1320f, 0f, 1380f, 0f, null, 271.05f, SodiumCarbonateSolutionId,
+                0f, 0f, 0f, 0f, 0.65f, 0.80f, "Liquifiable", 0.22f, 16);
 
             // 4. Sodium Carbonate (Na2CO3): mp 851 °C (1124.15 K), bp 1600 °C (1873.15 K)
             AddIfMissing(SodiumCarbonateId, Element.State.Solid, 1.06f, 0.70f, MolarMassNa2CO3,
@@ -474,6 +486,7 @@ namespace OniUtils
             CalciumOxideGasTag = RegisterOneTag(map, CalciumOxideGasId, CalciumOxideGasHash);
             CalciumHydroxideTag = RegisterOneTag(map, CalciumHydroxideId, CalciumHydroxideHash);
             SodiumCarbonateSolutionTag = RegisterOneTag(map, SodiumCarbonateSolutionId, SodiumCarbonateSolutionHash);
+            SodiumCarbonateIceTag = RegisterOneTag(map, SodiumCarbonateIceId, SodiumCarbonateIceHash);
             SodiumCarbonateTag = RegisterOneTag(map, SodiumCarbonateId, SodiumCarbonateHash);
             MoltenSodiumCarbonateTag = RegisterOneTag(map, MoltenSodiumCarbonateId, MoltenSodiumCarbonateHash);
             SodiumCarbonateGasTag = RegisterOneTag(map, SodiumCarbonateGasId, SodiumCarbonateGasHash);
