@@ -18,11 +18,11 @@ namespace OniUtils
             Strings.Add(prefix + ".NAME", STRINGS.UI.FormatAsLink("冷凝器", BuildingId.ToUpperInvariant()));
             Strings.Add(
                 prefix + ".DESC",
-                "无动力热交换器，借助冷却液将气体冷却至液态。");
+                "把飘来飘去的东西重新摁回管子里。");
             Strings.Add(
                 prefix + ".EFFECT",
-                "以任意液体为冷却介质（缓冲 100 千克，管道保持 10 千克/秒通行）。\n"
-                + "暂存气体不超过 1 千克；冷却液吸热后温度仍低于沸点 − 10 K 时液化排出。");
+                "借助管道中的冷却液将输入的气体冷却至液态。\n\n"
+                + "无需电力。");
         }
 
         public static void RegisterInBuildMenu()
@@ -736,14 +736,11 @@ namespace OniUtils
         {
             if (descriptors == null) return;
             descriptors.Add(new Descriptor(
-                "无电力需求",
-                "依赖冷却液温差与热容量完成冷凝。"));
+                "冷却剂缓冲：100千克",
+                "接受任意液体，管道保持 10 千克/秒通行。"));
             descriptors.Add(new Descriptor(
-                "冷却液缓冲：100 千克",
-                "接受任意液体作为冷却液，管道维持 10 千克/秒畅通。"));
-            descriptors.Add(new Descriptor(
-                "冷凝目标：沸点 - 10 K",
-                "冷却液过热汽化时将直接引发管道损坏。"));
+                "气体缓冲：1千克",
+                "冷凝目标为沸点 − 10 K。"));
         }
 
         public List<Descriptor> GetDescriptors(GameObject go)

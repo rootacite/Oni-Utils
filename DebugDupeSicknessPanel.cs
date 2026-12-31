@@ -49,6 +49,8 @@ namespace OniUtils
         private static readonly Color BtnCureAllBorder = new Color(0.48f, 0.84f, 0.74f, 1f);
         private static readonly Color BtnBladderBg = new Color(0.46f, 0.36f, 0.16f, 1f);
         private static readonly Color BtnBladderBorder = new Color(0.88f, 0.72f, 0.34f, 1f);
+        private static readonly Color BtnCaloriesBg = new Color(0.48f, 0.27f, 0.17f, 1f);
+        private static readonly Color BtnCaloriesBorder = new Color(0.90f, 0.56f, 0.34f, 1f);
         private static readonly Color BtnMutedBg = new Color(0.18f, 0.17f, 0.21f, 0.85f);
         private static readonly Color BtnMutedBorder = new Color(0.26f, 0.24f, 0.29f, 0.85f);
         private static readonly Color TextMainColor = new Color(0.93f, 0.91f, 0.95f, 1f);
@@ -99,6 +101,7 @@ namespace OniUtils
         private static ActionButtonRefs advanceBtn;
         private static ActionButtonRefs cureAllBtn;
         private static ActionButtonRefs bladder99Btn;
+        private static ActionButtonRefs calories200Btn;
         private static RectTransform scrollOuterRt;
         private static RectTransform gridContentRt;
         private static readonly List<SicknessChipRefs> chips = new List<SicknessChipRefs>();
@@ -135,6 +138,7 @@ namespace OniUtils
             advanceBtn = null;
             cureAllBtn = null;
             bladder99Btn = null;
+            calories200Btn = null;
             scrollOuterRt = null;
             gridContentRt = null;
             chips.Clear();
@@ -444,6 +448,33 @@ namespace OniUtils
             UpdateHeaderAndButtons();
         }
 
+        private const float DebugCaloriesTarget = 200_000f; // 200 kcal (ONI stores small calories)
+
+        private static void SetCaloriesTo200(MinionIdentity dupe)
+        {
+            if (!DebugHandler.enabled || dupe == null)
+            {
+                return;
+            }
+
+            if (dupe.TryGetComponent(out KPrefabID kpid) && kpid != null && kpid.HasTag(GameTags.Dead))
+            {
+                Hide();
+                return;
+            }
+
+            AmountInstance calories = Db.Get()?.Amounts?.Calories?.Lookup(dupe.gameObject);
+            if (calories == null || calories.GetMax() <= 0f)
+            {
+                return;
+            }
+
+            calories.SetValue(Mathf.Clamp(DebugCaloriesTarget, 0f, calories.GetMax()));
+
+            PlayClickSound();
+            UpdateHeaderAndButtons();
+        }
+
         private static void RefreshProgressiveComponents(SicknessInstance inst)
         {
             if (inst == null || SicknessInstanceSmiField == null || SicknessInstanceComponentDataField == null)
@@ -546,6 +577,22 @@ namespace OniUtils
                     bladder99Btn.Label.text = "膀胱 → 99%（无膀胱）";
                 }
                 SetActionButtonState(bladder99Btn, hasBladder, BtnBladderBg, BtnBladderBorder, TextMainColor);
+            }
+
+            if (calories200Btn != null)
+            {
+                AmountInstance calories = Db.Get()?.Amounts?.Calories?.Lookup(activeDupe.gameObject);
+                bool hasCalories = calories != null && calories.GetMax() > 0f;
+                if (hasCalories)
+                {
+                    float kcal = Mathf.Max(0f, calories.value / 1000f);
+                    calories200Btn.Label.text = $"卡路里 → 200 千卡（当前 {kcal:0}）";
+                }
+                else
+                {
+                    calories200Btn.Label.text = "卡路里 → 200 千卡（无热量）";
+                }
+                SetActionButtonState(calories200Btn, hasCalories, BtnCaloriesBg, BtnCaloriesBorder, TextMainColor);
             }
         }
 
@@ -682,6 +729,14 @@ namespace OniUtils
             if (bladder99Btn != null)
             {
                 RectTransform rt = bladder99Btn.BorderImg.rectTransform;
+                rt.anchoredPosition = new Vector2(ContentMarginX, -y);
+                rt.sizeDelta = new Vector2(btnAreaW, ActionRowHeight);
+            }
+            y += ActionRowHeight + 6f;
+
+            if (calories200Btn != null)
+            {
+                RectTransform rt = calories200Btn.BorderImg.rectTransform;
                 rt.anchoredPosition = new Vector2(ContentMarginX, -y);
                 rt.sizeDelta = new Vector2(btnAreaW, ActionRowHeight);
             }
@@ -894,6 +949,7 @@ namespace OniUtils
             advanceBtn = CreateActionButton(body.transform, "病程 +0.25 周期", () => AdvanceActiveSicknesses(activeDupe, SecondsPerCycle * AdvanceStepCycles));
             cureAllBtn = CreateActionButton(body.transform, "治愈全部", () => CureAllSicknesses(activeDupe));
             bladder99Btn = CreateActionButton(body.transform, "膀胱 → 99%", () => SetBladderTo99(activeDupe));
+            calories200Btn = CreateActionButton(body.transform, "卡路里 → 200 千卡", () => SetCaloriesTo200(activeDupe));
         }
 
         private static SicknessChipRefs CreateSicknessChip(RectTransform parent)

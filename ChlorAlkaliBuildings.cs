@@ -36,7 +36,7 @@ namespace OniUtils
         public static void RegisterStrings()
         {
             string name = STRINGS.UI.FormatAsLink("气溶器", "CO2SCRUBBER");
-            string desc = "将判定格中的特定气体与管道输入的液体进行吸收反应，生成对应溶液或副产物。\n若判定格气体与输入液体不匹配，设备将自动阻塞。";
+            string desc = "将气体溶于液体。气液不匹配时会暂停运行。";
             string effect =
                 "支持的反应配方：\n" +
                 "• 二氧化碳 + 水 → 污染水\n" +

@@ -30,6 +30,31 @@ namespace OniUtils
             return tag == MinionConfig.ID || tag == BionicMinionConfig.ID;
         }
 
+        public static bool IsMinionEntity(KPrefabID prefabID)
+        {
+            return prefabID != null && (IsMinionPrefabTag(prefabID.PrefabTag) || prefabID.HasTag(GameTags.BaseMinion));
+        }
+
+        // Thread-safe tag check (safe inside GlobalJobManager worker threads such as SolidTransferArm.AsyncUpdate).
+        public static bool IsDeadCorpseTags(KPrefabID prefabID)
+        {
+            return prefabID != null
+                && prefabID.HasTag(GameTags.Corpse)
+                && prefabID.HasTag(GameTags.Dead)
+                && !prefabID.HasTag(GameTags.Dying);
+        }
+
+        // Main-thread ground-truth check including DeathMonitor state machine.
+        public static bool IsDeadCorpse(KPrefabID prefabID)
+        {
+            if (!IsDeadCorpseTags(prefabID))
+            {
+                return false;
+            }
+            DeathMonitor.Instance dm = prefabID.GetSMI<DeathMonitor.Instance>();
+            return dm == null || dm.IsDead();
+        }
+
         public static void EnsureCorpseDiscovered(KPrefabID prefabID)
         {
             if (prefabID == null || DiscoveredResources.Instance == null)
@@ -213,22 +238,41 @@ namespace OniUtils
         }
     }
 
-    // 3. Auto-sweeper relevance: allow dead corpses ONLY, never living Duplicants.
+    // 3. Auto-sweeper relevance: allow dead corpses ONLY, never living/dying Duplicants.
     [HarmonyPatch(typeof(SolidTransferArm), "IsPickupableRelevantToMyInterests")]
     public static class SolidTransferArm_IsPickupableRelevant_Corpse_Patch
     {
         public static bool Prefix(SolidTransferArm __instance, KPrefabID prefabID, int storage_cell, ref bool __result)
         {
-            if (prefabID == null || !CorpseConveyable.IsMinionPrefabTag(prefabID.PrefabTag))
+            if (prefabID == null || !CorpseConveyable.IsMinionEntity(prefabID))
             {
                 return true;
             }
-            __result = prefabID.HasTag(GameTags.Corpse) && __instance.IsCellReachable(storage_cell);
+            __result = CorpseConveyable.IsDeadCorpseTags(prefabID) && __instance.IsCellReachable(storage_cell);
             return false;
         }
     }
 
-    // 4. Hard safety gate: FetchManager NEVER treats a living Duplicant as a fetchable item.
+    // 3b. Hard worker-thread-safe gate on Pickupable.CouldBePickedUpByTransferArm so living/dying Duplicants
+    // can never enter any Auto-Sweeper candidate list.
+    [HarmonyPatch(typeof(Pickupable), nameof(Pickupable.CouldBePickedUpByTransferArm), new[] { typeof(int) })]
+    public static class Pickupable_CouldBePickedUpByTransferArm_Corpse_Patch
+    {
+        public static void Postfix(Pickupable __instance, ref bool __result)
+        {
+            if (!__result || __instance == null || __instance.KPrefabID == null)
+            {
+                return;
+            }
+            if (CorpseConveyable.IsMinionEntity(__instance.KPrefabID)
+                && !CorpseConveyable.IsDeadCorpseTags(__instance.KPrefabID))
+            {
+                __result = false;
+            }
+        }
+    }
+
+    // 4. Hard safety gates: FetchManager and FetchAreaChore NEVER treat a living/dying Duplicant as a fetchable item.
     [HarmonyPatch(typeof(FetchManager), nameof(FetchManager.IsFetchablePickup))]
     public static class FetchManager_IsFetchablePickup_Corpse_Patch
     {
@@ -238,11 +282,89 @@ namespace OniUtils
             {
                 return;
             }
-            if (CorpseConveyable.IsMinionPrefabTag(pickup.KPrefabID.PrefabTag)
-                && !pickup.KPrefabID.HasTag(GameTags.Corpse))
+            if (CorpseConveyable.IsMinionEntity(pickup.KPrefabID)
+                && !CorpseConveyable.IsDeadCorpse(pickup.KPrefabID))
             {
                 __result = false;
             }
+        }
+    }
+
+    [HarmonyPatch(
+        typeof(FetchManager),
+        nameof(FetchManager.IsFetchablePickup_Exclude),
+        new[] { typeof(KPrefabID), typeof(Storage), typeof(float), typeof(HashSet<Tag>), typeof(Tag[]), typeof(Storage) })]
+    public static class FetchManager_IsFetchablePickup_Exclude_Corpse_Patch
+    {
+        public static void Postfix(KPrefabID pickup_id, ref bool __result)
+        {
+            if (!__result || pickup_id == null)
+            {
+                return;
+            }
+            if (CorpseConveyable.IsMinionEntity(pickup_id)
+                && !CorpseConveyable.IsDeadCorpse(pickup_id))
+            {
+                __result = false;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(FetchAreaChore), "IsPickupableStillValidForChore")]
+    public static class FetchAreaChore_IsPickupableStillValid_Corpse_Patch
+    {
+        public static void Postfix(Pickupable pickupable, ref bool __result)
+        {
+            if (!__result || pickupable == null || pickupable.KPrefabID == null)
+            {
+                return;
+            }
+            if (CorpseConveyable.IsMinionEntity(pickupable.KPrefabID)
+                && !CorpseConveyable.IsDeadCorpse(pickupable.KPrefabID))
+            {
+                Debug.Log($"[Oni-Utils][Corpse] Blocked living/dying Duplicant from FetchAreaChore delivery: {pickupable.name}");
+                __result = false;
+            }
+        }
+    }
+
+    // 4b. Replace missing "?" UI sprite for Minion / BionicMinion corpse filters with the Duplicant headshot sprite.
+    [HarmonyPatch(typeof(Def), nameof(Def.GetUISprite), new[] { typeof(object), typeof(string), typeof(bool) })]
+    public static class Def_GetUISprite_Corpse_Patch
+    {
+        public static bool Prefix(object item, ref Tuple<Sprite, Color> __result)
+        {
+            Tag tag = Tag.Invalid;
+            if (item is Tag t)
+            {
+                tag = t;
+            }
+            else if (item is GameObject go && go != null)
+            {
+                KPrefabID kpid = go.GetComponent<KPrefabID>();
+                if (kpid != null && CorpseConveyable.IsMinionPrefabTag(kpid.PrefabTag))
+                {
+                    tag = kpid.PrefabTag;
+                }
+            }
+
+            if (!tag.IsValid || !CorpseConveyable.IsMinionPrefabTag(tag))
+            {
+                return true;
+            }
+
+            Sprite sprite = BaseMinionConfig.GetSpriteForMinionModel(tag);
+            if (sprite == null)
+            {
+                sprite = Assets.GetSprite("ui_duplicant_minion_selection");
+            }
+            if (sprite == null)
+            {
+                return true;
+            }
+
+            __result = new Tuple<Sprite, Color>(sprite, Color.white);
+            return false;
         }
     }
 

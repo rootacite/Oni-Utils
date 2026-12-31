@@ -91,7 +91,7 @@ namespace OniUtils
         public const float MolarMassAmmoniumSulfate = 2f * MolarMassNH3 + SulfurChemistryElements.MolarMassH2SO4; // 132.14004f
 
         // Concentrations & reaction thresholds
-        public const float SuspendedDirtyWaterBoilTempK = 392.5f;   // 119.35 °C (matches vanilla DirtyWater)
+        public const float SuspendedDirtyWaterBoilTempK = 377.15f; // 104 °C (keeps distilled Urea below its 133 °C melting point)
         public const float SuspendedDirtyWaterSteamFrac = 0.60f;
         public const float SuspendedDirtyWaterUreaFrac = 0.20f;
         public const float SuspendedDirtyWaterDirtFrac = 0.20f;
@@ -124,7 +124,7 @@ namespace OniUtils
             Strings.Add("STRINGS.ELEMENTS.SUSPENDEDDIRTYWATER.NAME", "悬浊污染水");
             Strings.Add("STRINGS.ELEMENTS.SUSPENDEDDIRTYWATER.DESC",
                 "颜色更深的富含尿素与杂质的复制人排泄废水，凝固点与污染水一致（-20.65 °C），会缓慢挥发污氧。\n" +
-                "在 119.35 °C 蒸干（自然沸腾或蒸馏器）时，产生 60% <b>蒸汽</b>、20% <b>尿素</b> 和 20% <b>泥土</b>。");
+                "在 104 °C 蒸干（自然沸腾或蒸馏器）时，产生 60% <b>蒸汽</b>、20% <b>尿素</b> 和 20% <b>泥土</b>。");
 
             Strings.Add("STRINGS.ELEMENTS.UREA.NAME", "尿素");
             Strings.Add("STRINGS.ELEMENTS.UREA.DESC",

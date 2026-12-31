@@ -1,4 +1,5 @@
 using HarmonyLib;
+using UnityEngine;
 
 namespace OniUtils
 {
@@ -67,6 +68,71 @@ namespace OniUtils
             if (worker != null && worker.GetComponent<SolidTransferArm>() != null)
             {
                 __result = null;
+            }
+        }
+    }
+
+    // Bottlers and Pitcher Pumps have no Prioritizable (stuck at priority 5) and ignoreSourcePriority = false,
+    // which blocks Auto-Sweepers and Duplicants from moving bottles into any allowItemRemoval storage
+    // (such as Cold Storage or Storage Bins) unless destination priority > 5.
+    // Setting ignoreSourcePriority = true lets bottles flow into any storage priority without affecting
+    // BottleEmptier's separate LiquidSource/GasSource manual-pumping filter.
+    [HarmonyPatch(typeof(LiquidBottlerConfig), nameof(LiquidBottlerConfig.ConfigureBuildingTemplate))]
+    public static class LiquidBottlerConfig_IgnoreSourcePriority_Patch
+    {
+        public static void Postfix(GameObject go)
+        {
+            if (go != null && go.TryGetComponent<Storage>(out Storage storage) && storage != null)
+            {
+                storage.ignoreSourcePriority = true;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(GasBottlerConfig), nameof(GasBottlerConfig.ConfigureBuildingTemplate))]
+    public static class GasBottlerConfig_IgnoreSourcePriority_Patch
+    {
+        public static void Postfix(GameObject go)
+        {
+            if (go != null && go.TryGetComponent<Storage>(out Storage storage) && storage != null)
+            {
+                storage.ignoreSourcePriority = true;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(LiquidPumpingStationConfig), nameof(LiquidPumpingStationConfig.ConfigureBuildingTemplate))]
+    public static class LiquidPumpingStationConfig_IgnoreSourcePriority_Patch
+    {
+        public static void Postfix(GameObject go)
+        {
+            if (go != null && go.TryGetComponent<Storage>(out Storage storage) && storage != null)
+            {
+                storage.ignoreSourcePriority = true;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(Bottler), "OnSpawn")]
+    public static class Bottler_OnSpawn_IgnoreSourcePriority_Patch
+    {
+        public static void Postfix(Bottler __instance)
+        {
+            if (__instance != null && __instance.storage != null)
+            {
+                __instance.storage.ignoreSourcePriority = true;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(LiquidPumpingStation), "OnSpawn")]
+    public static class LiquidPumpingStation_OnSpawn_IgnoreSourcePriority_Patch
+    {
+        public static void Postfix(LiquidPumpingStation __instance)
+        {
+            if (__instance != null && __instance.TryGetComponent<Storage>(out Storage storage) && storage != null)
+            {
+                storage.ignoreSourcePriority = true;
             }
         }
     }

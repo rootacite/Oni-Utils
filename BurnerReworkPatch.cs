@@ -49,7 +49,7 @@ namespace OniUtils
         public static void RegisterStrings()
         {
             string name = STRINGS.UI.FormatAsLink("燃烧器", "WOODGASGENERATOR");
-            string desc = "通入氧气后燃烧木料或硫以提供电力，并直接排放高温废气。";
+            string desc = "把空气和燃料变成电与滚烫的废气。";
             string effect =
                 "可切换燃烧<b>木料</b>或<b>硫</b>并产生 800 瓦电力。\n\n" +
                 "• <b>木料</b>：650 克/秒 木料 + 320 克/秒 氧气 → 470 克/秒 二氧化碳 + 500 克/秒 蒸汽（≥ 160 °C）\n" +

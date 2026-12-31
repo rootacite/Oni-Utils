@@ -259,8 +259,8 @@ namespace OniUtils
         public static void RegisterStrings()
         {
             string name = STRINGS.UI.FormatAsLink("半透砖", ID);
-            string desc = "允许液体自由渗透并重叠于砖内，同时完全阻隔气体通行的复合薄膜砖块。";
-            string effect = "内部液体不会与相邻气体发生直接化学反应。\n电解器及其他直接排出液体的建筑若建于半透砖上方，排出的液体将优先直接注入半透砖内部。";
+            string desc = "只对一半的元素敞开大门。";
+            string effect = "允许液体渗透并滞留于砖内，同时阻隔气体通行。\n\n内部液体不会与相邻气体发生反应。";
 
             Strings.Add("STRINGS.BUILDINGS.PREFABS.ONIUTILS_SEMIPERMEABLETILE.NAME", name);
             Strings.Add("STRINGS.BUILDINGS.PREFABS.ONIUTILS_SEMIPERMEABLETILE.DESC", desc);

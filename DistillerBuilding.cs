@@ -18,12 +18,11 @@ namespace OniUtils
             Strings.Add(prefix + ".NAME", STRINGS.UI.FormatAsLink("蒸馏器", BuildingId.ToUpperInvariant()));
             Strings.Add(
                 prefix + ".DESC",
-                "加热混合液体，优先分离并排出低沸点气体组分。");
+                "沸腾往往是最省事的分离手段。");
             Strings.Add(
                 prefix + ".EFFECT",
-                "以可调电力（320–4,096 瓦）向内部液体均匀供热，按沸点由低到高分批汽化。\n"
-                + "气态产物不含病菌，经顶部管道排出；液态产物留存继续蒸馏，固态残渣落入底部抽屉。\n"
-                + "与周围环境直接进行热交换。");
+                "加热" + STRINGS.UI.FormatAsLink("液体管道", "LIQUIDPIPING") + "输入的混合液体，按沸点由低到高分批汽化。\n\n"
+                + "气体经顶部排出且不含病菌，固态残渣落入底部。");
             Strings.Add("STRINGS.UI.UISIDESCREENS.ONIUTILS_DISTILLER.TITLE", "加热功率");
             Strings.Add("STRINGS.UI.UISIDESCREENS.ONIUTILS_DISTILLER.TOOLTIP", "设定运行功率（当前供热速率：{0}）");
         }
@@ -119,13 +118,13 @@ namespace OniUtils
             go.GetComponent<KPrefabID>().AddTag(RoomConstraints.ConstraintTags.IndustrialMachinery);
 
             // Solid residue drawer ONLY (max 300 kg operational cap; 350 kg physical cap so final chunk fits).
-            // allowItemRemoval + ignoreSourcePriority lets auto-sweepers/duplicants pull straight into
-            // Conveyor Loaders / Storage Bins even when both share the default priority (5).
+            // Uses standard storage priority rules so higher-priority Conveyor Loaders / Storage Bins
+            // pull residue out cleanly without ping-ponging at equal priority.
             Storage solidStorage = go.AddOrGet<Storage>();
             solidStorage.capacityKg = 350f;
             solidStorage.showInUI = true;
             solidStorage.allowItemRemoval = true;
-            solidStorage.ignoreSourcePriority = true;
+            solidStorage.ignoreSourcePriority = false;
             solidStorage.fetchCategory = Storage.FetchCategory.GeneralStorage;
             solidStorage.SetDefaultStoredItemModifiers(Storage.StandardSealedStorage);
 
@@ -187,7 +186,7 @@ namespace OniUtils
         public const float BaseHeatingRateKWs = 4064f; // Matches LiquidHeater at 960 W (4000 exhaust + 64 self)
         public const float HeatKWsPerWatt = BaseHeatingRateKWs / DefaultPowerW;
         public const float BoilPreHeatOffsetK = 5f; // Heat all chunks uniformly to (boil - 5 K)
-        public const float BoilOverheatOffsetK = 30f; // Boil active chunk up to (boil + 30 K)
+        public const float BoilOverheatOffsetK = 18f; // Boil active chunk up to (boil + 18 K)
         private const string HeaterSourceName = "蒸馏加热";
         private const float GasConduitMaxMassKg = 1f;
         private const float GasBlockDebounceSec = 1.5f;
@@ -379,7 +378,7 @@ namespace OniUtils
             if (solidStorage != null)
             {
                 solidStorage.allowItemRemoval = true;
-                solidStorage.ignoreSourcePriority = true;
+                solidStorage.ignoreSourcePriority = false;
                 if (solidStorage.items != null)
                 {
                     for (int i = 0; i < solidStorage.items.Count; i++)
@@ -478,7 +477,7 @@ namespace OniUtils
             }
             else
             {
-                // 5. Uniformly heat bath to (boil - 5 K), boil lowest-boiling-point chunk (<= boil + 30 K),
+                // 5. Uniformly heat bath to (boil - 5 K), boil lowest-boiling-point chunk (<= boil + 18 K),
                 //    then pull new liquid before applying any leftover heat uniformly.
                 ProcessHeating(dt);
             }
@@ -1086,7 +1085,7 @@ namespace OniUtils
                     break;
                 }
 
-                // Phase 2: Boil the lowest-boiling-point chunk (capped at boil + 30 K; all products same temp).
+                // Phase 2: Boil the lowest-boiling-point chunk (capped at boil + 18 K; all products same temp).
                 if (willEmitGas && !CanAcceptAnyGasOutput())
                 {
                     blockedByGas = true;
@@ -1418,11 +1417,11 @@ namespace OniUtils
         {
             if (descriptors == null) return;
             descriptors.Add(new Descriptor(
-                "加热功率：320–4,096 瓦（1,355–17,340 千焦/秒）",
-                "可在侧栏滑动调整运行功率，供热速率按比例线性变化。"));
+                "加热功率：320–4096瓦",
+                "可在侧栏滑动调整运行功率。"));
             descriptors.Add(new Descriptor(
-                "固态残渣上限：300 千克",
-                "支持复制人清空与自动清扫器搬运，存满后停止运行。"));
+                "残渣容量：300千克",
+                "存满后停止运行。"));
         }
 
         public List<Descriptor> GetDescriptors(GameObject go)

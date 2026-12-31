@@ -59,7 +59,8 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Burner, Sulfur, Chlor-Alkali, Calcium, Nitrogen & Cyanide Chemistry](#burner-sulfur-chlor-alkali-calcium-nitrogen--cyanide-chemistry)
     - [Custom Solid Element Sprites](#custom-solid-element-sprites)
   - [Semi-Permeable Tile (`半透砖`)](#semi-permeable-tile-半透砖)
-  - [Distiller (`蒸馏器`) & Condenser (`冷凝器`)](#distiller-蒸馏器--condenser-冷凝器)
+  - [Distiller (`蒸馏器`), Condenser (`冷凝器`) & Crucible (`坩埚`)](#distiller-蒸馏器-condenser-冷凝器--crucible-坩埚)
+  - [Cold Storage (`冷库`)](#cold-storage-冷库)
   - [Gypsum Medical Cast (`石膏固定`)](#gypsum-medical-cast-石膏固定)
 - [6. Debug Tools & Live Hot-Patch Bridge](#6-debug-tools--live-hot-patch-bridge)
   - [Debug-Mode Farm Plot Plant Selector](#debug-mode-farm-plot-plant-selector)
@@ -119,10 +120,11 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Colony / Traits** | 11 isolated Special Duplicant Traits obtained via Skill Scrubber `改变特殊特性` mode (`2×` power & time, preserves skills) | `SpecialTraitsPatch.cs`, `ResetSkillsStationSpecialTraitPatch.cs` |
 | **Chemistry / Power** | Dual-fuel **Burner (`燃烧器`)**, **Aerosol Scrubber (`气溶器`, 21 recipes)**, dual-input **Electrolyzer**, dynamic-power **Kiln (`窑炉`)**, **Solid-Liquid Contactor (`固液接触器`, 14 recipes)**, **Molecular Forge** `HCN` bottle recipe, **Gold Amalgam** nerf (`-80%`) + `NaCN` lossless leaching, **67** custom elements (**25** custom solid KAnims, incl. debug-only inert **Argon**), waste → **Suspended Polluted Water (`悬浊污染水`)**, submerged vent absorption, `SO3` hydration & acid/alkali metal corrosion (`H2SO4`/`HCl`/`NaOH(aq)` → `H2`) | `BurnerReworkPatch.cs`, `SulfurChemistry*.cs`, `ChlorAlkali*.cs`, `CalciumCarbonate*.cs`, `NitrogenChemistry*.cs`, `SuspendedDirtyWaterPatch.cs`, `CyanideChemistry*.cs`, `ArgonElements.cs`, `AcidCorrosionPatch.cs`, `CustomSolidTexturesPatch.cs`, `CustomElementCodexFixPatch.cs` |
 | **Building / Fluids** | **Semi-Permeable Tile (`半透砖`)**: liquid-permeable, gas-impermeable, 47-state 8-bit auto-connecting translucent tile (`50 kg` Refined Metal + `50 kg` Plastic); blocks gas-liquid reactions inside & captures falling/emitted liquids from buildings above | `SemiPermeableTile.cs`, `tools/generate_semipermeable_tile_kanim.py`, `anim/` |
-| **Thermal / Refining** | Adjustable **Distiller (`蒸馏器`, `320–4096 W`, germ-free gas output)** & unpowered **Condenser (`冷凝器`)** with stabilized animated KAnims, auto-edge blueprints & direct Auto-Sweeper residue extraction | `DistillerBuilding.cs`, `CondenserBuilding.cs`, `tools/generate_distiller_kanim.py`, `tools/generate_condenser_kanim.py`, `anim/` |
+| **Thermal / Refining** | Adjustable **Distiller (`蒸馏器`, `320–4096 W`, germ-free gas)**, unpowered **Condenser (`冷凝器`)** & **Crucible (`坩埚`, `800 W`, solid conduit → liquid conduit, stops on blocked output)** with animated KAnims & auto-edge blueprints | `DistillerBuilding.cs`, `CondenserBuilding.cs`, `CrucibleBuilding.cs`, `tools/generate_distiller_kanim.py`, `tools/generate_condenser_kanim.py`, `tools/generate_crucible_kanim.py`, `anim/` |
+| **Storage / Thermal** | **Cold Storage (`冷库`, `3×3`, `50 t`, `0 W`)**: `200 kg` displacement-flow coolant vault (supports solids, food, liquid & gas bottles), optional `5 kg` gas atmosphere, `3 s` door-open leak (`≤ 5 kg/tile`) & sealed Auto-Sweeper access | `ColdStorageBuilding.cs`, `tools/generate_coldstorage_kanim.py`, `anim/` |
 | **Medical** | **Gypsum Cast (`石膏固定`)**: injured Duplicants receive auto-delivered `5 kg Gypsum` for `+50%` HP recovery | `GypsumMedicalPatch.cs` |
 | **Debug / Dev** | Debug-mode docked UI on farm plots to plant, mature, or clear compatible crops | `DebugPlotPlantPanel.cs` |
-| **Debug / Dev** | Debug-mode docked UI on living Duplicants to toggle sicknesses (incl. debug-only **`尿频`**), advance progress (`+0.25` cycle), cure all, or set Bladder to **`99%`** | `DebugDupeSicknessPanel.cs`, `FrequentUrinationSickness.cs` |
+| **Debug / Dev** | Debug-mode docked UI on living Duplicants to toggle sicknesses (incl. debug-only **`尿频`**), advance progress (`+0.25` cycle), cure all, set Bladder to **`99%`**, or set Calories to **`200 kcal`** | `DebugDupeSicknessPanel.cs`, `FrequentUrinationSickness.cs` |
 | **Debug / Dev** | Local loopback (`127.0.0.1`) HTTP debug bridge & in-memory Harmony hot-patch loader (toggleable in Mod Options) | `DebugBridgeServer.cs`, `DebugBridgeEndpoints.cs`, `HotPatchManager.cs` |
 
 ---
@@ -391,7 +393,7 @@ Adds a native **`ICheckboxControl` SideScreen toggle** (`拾取限制` / "Forbid
 
 Enables **Auto-Sweepers (`SolidTransferArm`)** to automate liquid and gas bottle deliveries within their reachable range (`TransferArmBottleHaulingPatch.cs`):
 
-- **Supported sources**: loose liquid bottles and gas canisters on the floor, plus **Liquid Bottler (`LiquidBottler`)**, **Gas Bottler (`GasBottler`)**, and **Pitcher Pump (`LiquidPumpingStation`)**.
+- **Supported sources**: loose liquid bottles and gas canisters on the floor, plus **Liquid Bottler (`LiquidBottler`)**, **Gas Bottler (`GasBottler`)**, and **Pitcher Pump (`LiquidPumpingStation`)** (`ignoreSourcePriority = true` so bottles flow into Cold Storage and Storage Bins regardless of priority, while Bottlers still unlock once filled to their configured capacity).
 - **Supported destinations**: **Bottle Emptier (`BottleEmptier`)**, **Canister Emptier (`BottleEmptierGas`)**, **Bottle Drainer (`BottleEmptierConduitLiquid`)**, **Canister Drainer (`BottleEmptierConduitGas`)**, and bottled-fluid consumers (e.g., `MicrobeMusher`, `ResearchCenter`, `WaterCooler`, `Apothecary`, `EspressoMachine`, `SupermaterialRefinery`). Emptiers still honor their native `allowManualPumpingStationFetching` toggle so Pitcher Pumps won't loop into adjacent Emptiers unless explicitly enabled.
 - **No conveyor rail support**: liquid/gas bottles are intentionally excluded from **Conveyor Loaders (`SolidConduitInbox`)** and conveyor rails.
 
@@ -468,7 +470,7 @@ Adds `CorpseDeconstructable` (`CorpseDeconstructablePatch.cs`) and conveyor/pulv
   - Standard Duplicant corpse → **`30 kg` Meat** (`MeatConfig.ID`)
   - Bionic Duplicant corpse → **`30 kg` Steel** (`SimHashes.Steel`)
 - **Movable corpses**: attaches native `Movable` with `tagRequiredForMove = GameTags.Corpse` so dead Duplicants and Bionics show the **Move To (`搬运至`)** command (and support `[C]` cancel), while living duplicants and stored/buried corpses remain unaffected.
-- **Conveyor rail transport**: exposes dead Duplicant corpses under **`尸体` (`GameTags.Corpse`)** in the **Conveyor Loader (`运输装载器` / `SolidConduitInbox`)**, allowing Auto-Sweepers to load corpses onto rails (**`1` corpse = `1` unit = `30 kg` per rail tile**). Living Duplicants are strictly blocked from Auto-Sweepers and `FetchChore` pickup.
+- **Conveyor rail transport**: exposes dead Duplicant corpses under **`尸体` (`GameTags.Corpse`)** in the **Conveyor Loader (`运输装载器` / `SolidConduitInbox`)** with native Duplicant headshot filter icons (`BaseMinionConfig.GetSpriteForMinionModel`), allowing Auto-Sweepers to load corpses onto rails (**`1` corpse = `1` unit = `30 kg` per rail tile**). Living or dying Duplicants (`!Corpse || !Dead || Dying`) are strictly blocked across `SolidTransferArm.IsPickupableRelevantToMyInterests`, `Pickupable.CouldBePickedUpByTransferArm`, `FetchManager.IsFetchablePickup` / `IsFetchablePickup_Exclude`, and `FetchAreaChore.IsPickupableStillValidForChore`.
 - **Unmanned Plant Pulverizer (`MilkPress`) recipe**: adds **`复制人尸体 → 肉 (30 千克)`** (`1` unit Duplicant corpse → `30 kg` Meat, `20 s`), running automatically with no Duplicant operator required (vanilla MilkPress recipes remain Duplicant-operated).
 - **Safety guards**: strictly ignores living duplicants and corpses currently carried or stored (`GameTags.Stored`, e.g., inside a Grave); auto-cancels the deconstruct errand if the corpse gets picked up for burial or hauling.
 - **Tool & overlay integration**: works with `DeconstructTool` (`[X]`) and `CancelTool` (`[C]`) when the `Buildings` / `ALL` filter is active (so wiring/plumbing overlays won't accidentally target corpses), honors priority settings, persists marked state across saves, and supports `InstantBuildMode`.
@@ -832,7 +834,7 @@ Extends ONI with **67 real custom elements** (with complete solid/liquid/gas pha
   - Vanilla `GoldAmalgam` refining yield is cut by **`80%`** (Metal Refinery: `100 → 20 kg Gold`; Rock Crusher: `100 → 10 kg Gold + 50 kg Sand`).
   - **Metal Refinery only** adds cyanidation leaching: **`99 kg GoldAmalgam + 1 kg SodiumCyanide → 99 kg Gold`** (`40 s`, lossless). Rock Crusher does not support `NaCN` leaching.
 - **Biological Waste Redirect (`SuspendedDirtyWaterPatch.cs`)**:
-  - Flush Toilets, Wall Toilets, floor accidents, and airtight-suit accidents emit **`SuspendedDirtyWater`** (bionic `Gunk` and Outhouse `Polluted Dirt` are unchanged). Boiling or distilling at `119.35 °C` produces **`60% Steam + 20% Urea + 20% Dirt`**.
+  - Flush Toilets, Wall Toilets, floor accidents, and airtight-suit accidents emit **`SuspendedDirtyWater`** (bionic `Gunk` and Outhouse `Polluted Dirt` are unchanged). Boiling or distilling at **`104 °C`** produces **`60% Steam + 20% Urea + 20% Dirt`**.
 
 #### Custom Elements & Thermophysical Properties
 
@@ -881,7 +883,7 @@ Extends ONI with **67 real custom elements** (with complete solid/liquid/gas pha
 | **石膏 (`Gypsum`)** | Solid | `136.14` / `2960` | `0.73` | `0.52` | — | `1460.0 °C` → Molten Gypsum |
 | **熔融石膏 (`MoltenGypsum`)** | Liquid | `136.14` / `2500` | `1.10` | `0.50` | `1460.0 °C` → Solid Gypsum | `2000.0 °C` → Gypsum Gas |
 | **气态硫酸钙 (`GypsumGas`)** | Gas | `136.14` | `0.65` | `0.03` | `2000.0 °C` → Molten Gypsum | — |
-| **悬浊污染水 (`SuspendedDirtyWater`)** | Liquid | `20.0` / `1000` | `4.179` | `0.58` | `-20.7 °C` → Dirty Ice | `119.35 °C` → 60% Steam + 20% Urea + 20% Dirt |
+| **悬浊污染水 (`SuspendedDirtyWater`)** | Liquid | `20.0` / `1000` | `4.179` | `0.58` | `-20.7 °C` → Dirty Ice | `104.0 °C` → 60% Steam + 20% Urea + 20% Dirt |
 | **尿素 (`Urea`)** | Solid | `60.056` / `1320` | `1.55` | `0.50` | — | `133.0 °C` → Molten Urea |
 | **熔融尿素 (`MoltenUrea`)** | Liquid | `60.056` / `1220` | `2.05` | `0.35` | `133.0 °C` → Solid Urea | `200.0 °C` → Urea Gas |
 | **气态尿素 (`UreaGas`)** | Gas | `60.056` | `1.25` | `0.025` | `200.0 °C` → Molten Urea | — |
@@ -958,7 +960,7 @@ All **25 custom solid elements** have dedicated KAnim sprite packs (`anim/assets
     - `HCN(g) + NaOH(aq) → NaCN(s) + Water` on contact and in the Aerosol Scrubber.
 - **Duplicant hazards**:
   - **`SO2`**, **`SO3` (gas)**, **`HCl` (gas)**, **`NH3` (gas)**, and **`AmmoniaWater`** irritate eyes/skin at Chlorine Gas rate (`1f`); **`HCN` (gas)** irritates at `2f`; **`SO3` (liquid)** irritates like corrosive liquids (`3f`).
-  - **`HydrogenCyanide` (`氰化氢中毒`)**: **`7×7`** detection area (radius `3`) around the Duplicant. Triggers a top-left **`!!` threatening alert** (`DuplicantThreatening`). Unprotected exposure increases breath drain speed by **`+300%`** (`4×` total when also suffocating) **and simultaneously reduces `Breath` max capacity** (persisted; clamped `≥ 5`; recovers slowly at `0.5/s` outside the zone). Remaining exposed with `Breath ≤ 5` for **`1 s`** kills the Duplicant outright (death cause: **`中毒`**, preventing indefinite survival inside Oxygen + HCN). Blocked by airtight suits and transit tubes.
+  - **`HydrogenCyanide` (`氰化氢中毒`)**: **`7×7`**-bounded **4-connected BFS** detection area (radius `3`, seeded from feet and head) blocked by solid walls, closed airlocks, liquid locks, and semi-permeable tiles (airflow/mesh tiles and open doors pass). Triggers a top-left **`!!` threatening alert** (`DuplicantThreatening`). Unprotected exposure increases breath drain speed by **`+300%`** (`4×` total when also suffocating) **and simultaneously reduces `Breath` max capacity** (persisted; clamped `≥ 5`; recovers slowly at `0.5/s` outside the zone). Remaining exposed with `Breath ≤ 5` for **`1 s`** kills the Duplicant outright (death cause: **`中毒`**, preventing indefinite survival inside Oxygen + HCN). Blocked by airtight suits and transit tubes.
   - **`SulfuricAcid`**, **`HydrochloricAcid`**, **`SodiumHydroxideSolution`**, and **`MoltenSodiumHydroxide`** deal **`15 HP/s`** damage to unprotected Duplicants and consume **`1 kg` of the corresponding liquid per `1 HP` dealt** (blocked by airtight suits and transit tubes), each with its own status item and death cause (`被硫酸腐蚀`, `被盐酸腐蚀`, `被氢氧化钠溶液腐蚀`, `被熔融氢氧化钠烧蚀`).
   - **`SulfuricAcid` proximity range**: triggers whenever any cell within the Duplicant's **`3×3` surrounding area** holds `> 0.1 kg` Sulfuric Acid (consumed in feet → head → orthogonal → diagonal order). The other three corrosive liquids require direct cell overlap.
 - **Acid & alkali corrosion of metals** (`AcidCorrosionPatch.cs`):
@@ -972,14 +974,14 @@ All **25 custom solid elements** have dedicated KAnim sprite packs (`anim/assets
   - **No building exemptions**: every building, pipe, bridge, reservoir, pump, bottler, emptier, distiller, condenser, aerosol scrubber, electrolyzer, and contactor built from reactive metals corrodes whether the reagent is outside or inside. Buildings reduced to `0 HP` (or already at `0 HP` in a corrosive environment) **vanish immediately** without entering a broken/repair state or refunding construction materials.
   - **TODO — Nitric Acid (`硝酸`, `HNO3`)**: planned oxidizing acid that can corrode metals immune to `H2SO4`/`HCl` (such as `Copper` and noble/alloy targets) and emits **`NO2`** instead of `H2`.
 
-### Distiller (`蒸馏器`) & Condenser (`冷凝器`)
+### Distiller (`蒸馏器`), Condenser (`冷凝器`) & Crucible (`坩埚`)
 
-Adds two thermal separation buildings under **Refining → Organic** (unlocked by `Distillation`), with homography-stabilized 240-frame animated KAnims, floor-pinned Y-axis breathing (`working_pre` → `working_loop` → `working_pst`), and auto-extracted Sobel/ink white-lineart blueprint silhouettes generated via `tools/generate_distiller_kanim.py` and `tools/generate_condenser_kanim.py`:
+Adds three thermal processing buildings under **Refining → Organic** (`Distiller` and `Condenser` unlocked by `Distillation`; `Crucible` unlocked by `Smelting`), each with animated KAnims (`working_pre` → `working_loop` → `working_pst`) and auto-extracted blueprint silhouettes generated via `tools/generate_distiller_kanim.py`, `tools/generate_condenser_kanim.py`, and `tools/generate_crucible_kanim.py`:
 
 - **Distiller (`OniUtils_Distiller`, `2×3`, Refined Metals)** (`DistillerBuilding.cs`):
   - **Ports**: Liquid input `(0, 0)`, Gas output `(1, 2)`, Logic input `(1, 0)`, `FlipH`, `OverheatTemperature = 125 °C + material bonus`.
   - **Adjustable power & heating**: side-screen slider from **`320 W` to `4,096 W`** (default **`960 W`** / **`4,064 kDTU/s`**, scaling linearly with wattage). Native `sim.dll` handles building-to-environment heat exchange directly, so surround it with insulated tiles to reduce heat loss.
-  - **Uniform-bath chunked vaporization**: stores up to **`10 kg`** liquid (`1 kg` chunks, auto-merged by element). Heats the entire liquid bath uniformly to **`boiling point − 5 K`**, then boils the lowest-boiling-point chunk (up to **`+30 K`**). Gas exits through the top pipe, higher-boiling liquid products stay in the bath, and solid residues (`NaOH`, `Na2CO3`, etc.) drop into the bottom drawer (stops accepting/running at **`300 kg`** solid capacity; `ignoreSourcePriority = true` allows Duplicants and Auto-Sweepers to extract directly into Conveyor Loaders / Storage Bins even at the same default priority `5`, without clicking Empty).
+  - **Uniform-bath chunked vaporization**: stores up to **`10 kg`** liquid (`1 kg` chunks, auto-merged by element). Heats the entire liquid bath uniformly to **`boiling point − 5 K`**, then boils the lowest-boiling-point chunk (up to **`+18 K`**, keeping distilled Urea below its `133 °C` melting point). Gas exits through the top pipe, higher-boiling liquid products stay in the bath, and solid residues (`NaOH`, `Na2CO3`, `Urea`, etc.) drop into the bottom drawer (stops accepting/running at **`300 kg`** solid capacity; uses standard storage priority rules so higher-priority Conveyor Loaders / Storage Bins pull residue out cleanly without equal-priority ping-pong).
   - **Germ-free gas output**: all gases emitted from the Distiller (both newly queued and already-pending packets) are strictly stripped of germs (`diseaseIdx = 255`, `diseaseCount = 0`).
   - **Input trace clearing**: microgram residual packets (`≤ 1e-4 kg`) on the Distiller, Condenser, and Fertilizer Synthesizer `SuspendedDirtyWater` pipe bridge inputs are cleared automatically so tiny leftovers do not block incoming flow.
   - **Thermal decomposition support**: handles both phase-change boiling and chemistry decompositions (`H2SO4 → SO3 + Steam`, `Na2CO3(aq) → Steam + Na2CO3`, etc.).
@@ -989,6 +991,22 @@ Adds two thermal separation buildings under **Refining → Organic** (unlocked b
   - **Zero-power heat exchanger**: accepts any liquid as coolant, buffering up to **`100 kg`** internally while keeping the coolant pipe moving at **`10 kg/s`** without blocking.
   - **Condensation rule**: stores up to **`1 kg`** gas; condenses and outputs liquid at **`boiling point − 10 K`** whenever the buffered coolant stays **below `boiling point − 10 K`** after absorbing the full cooling heat (excessively hot coolant flashes/bursts pipes natively).
   - **Animation pacing**: drives `off` / `on` / `working_pre` (frames `1–200`) → `working_loop` (`201–240`, `±2.6%` vertical breathing) → `working_pst` (`200→1` step 4) with a `1.5 s` idle debounce. The KAnim generator restricts chroma-key soft alpha/decontamination to the 3 px halo around pure background blue so the sky-blue coolant inside the glass cylinder stays 100% opaque.
+- **Crucible (`OniUtils_Crucible`, `3×3`, Raw Minerals / `SuperInsulator`)** (`CrucibleBuilding.cs`):
+  - **Placement & specs**: `Refining → organic` after `Condenser`, unlocked by `Smelting`. **`800 W`** (`~3,387 kDTU/s`, matching Liquid Heater / Distiller efficiency), `2 + 2 kW` waste heat, `ThermalConductivity = 1`, `Overheatable = false`, `Floodable = false`, `meltingPoint = 2400 K`. Built from `MATERIALS.RAW_MINERALS` (includes Sandstone, Igneous Rock, Granite, Obsidian, Ceramic, and `SuperInsulator`).
+  - **Ports**: Solid conduit input `(0, 2)` (`20 kg` max, conveyor-only — no manual delivery or removal; clears `≤ 1e-4 kg` dust), Liquid output `(-1, 0)`, Power input `(0, 0)`, Logic input `(1, 0)`, `FlipH`.
+  - **Pipe-driven melting & blocking**: heats solids to **`trigger temperature + 18 K`**. Molten liquids enter a serialized FIFO buffer and pump directly out through the liquid output pipe (`10 kg/packet`; native pipe melting/damage applies if the pipe cannot withstand the molten temperature). Heating **halts immediately** whenever buffered molten liquid is waiting to drain, or before melting a liquid-producing solid while the output pipe is disconnected, full, or occupied by a different liquid (`1.5 s` debounce suppresses flickering during normal 2-packet `20 kg` drains; missing pipe reports immediately).
+  - **Gases & solid decompositions**: direct gas/sublimation products vent from the top. Custom thermal decompositions (`Lime → CaO + CO2`, `Ca(OH)2 → CaO + Steam`, `NH4Cl → HCl + NH3`) and vanilla solid-to-solid transitions remain inside the crucible and keep heating until melting or vaporizing (use the Kiln for solid `CaO` output). Dead-end unmeltable solids halt with `无法熔融`.
+
+### Cold Storage (`冷库`)
+
+Adds a passive, high-capacity thermal storage vault under **Base → Storage** (right after `StorageLockerSmart`, unlocked by `RenewableEnergy` alongside Steam Turbine) (`ColdStorageBuilding.cs`):
+
+- **Construction**: `3×3`, **`50,000 kg` (`50 t`)** capacity, **`0 W`**, **`400 kg Steel + 200 kg Ceramic / SuperInsulator + 200 kg Plastic`**, `Overheatable = false`, `Floodable = false`.
+- **Ports**: required liquid coolant input `(-1, 0)` → output `(1, 0)` (`200 kg` internal buffer; once full, incoming liquid displaces existing coolant out and blocks intake if output is blocked), optional gas input `(0, 2)` (`5 kg` internal buffer), `FlipH`. Clears microgram packets (`≤ 1e-4 kg`) on all inputs.
+- **Thermal equilibration & in-vault phase changes**: every `0.2 s`, strictly conserves DTUs by equilibrating coolant, internal gas, and stored items (`T_eq = Σ(C·T) / Σ(C)`). If no coolant is present, gas and stored items still equilibrate with each other. Pure stored elements (debris, liquid bottles, gas canisters) undergo native `lowTemp` / `highTemp` phase transitions inside the vault with vanilla `3 K` hysteresis (e.g., cooled Liquid Phosphorus freezes into solid Phosphorus in place; byproduct ore conversions are preserved).
+- **Controlled atmosphere**: accepts standard storage, food, **liquid bottles**, and **gas canisters** (`STORAGEFILTERS.LIQUIDS` / `STORAGEFILTERS.GASES`); supports `UserNameable`, `Prioritizable`, `CopyBuildingSettings`, and Auto-Sweepers. While the internal gas buffer is non-empty, stored rottables evaluate preservation using that gas's atmosphere quality and `min(gasTemp, itemTemp)`; when empty, vanilla ambient-room behavior applies.
+- **Door & leakage rules**: Duplicant pickups and deposits open the vault doors immediately upon starting the interaction and keep them open for **`3.0 s`** after completion, venting internal gas at **`500 g/s`** into non-solid, non-liquid tiles strictly below **`5 kg/tile`** (overpressure cap prevents infinite high-pressure storage). Auto-Sweeper pickups and deposits keep the doors sealed and play a brief twitch animation.
+- **KAnim**: animated `oniutils_coldstorage_kanim` generated by `tools/generate_coldstorage_kanim.py` (`opening` / `closing`, `twitch_closed` / `twitch_open`, blueprint `place`, `ui`).
 
 ### Semi-Permeable Tile (`半透砖`)
 
@@ -1027,6 +1045,7 @@ In native debug mode (`DebugHandler.enabled`), selecting a **living Duplicant** 
 - Advance all active sicknesses by **`+0.25` cycle** (`150 s`), refreshing progressive Slimelung and Zombie Spores effects (and triggering cycle-4 zombification) immediately even while paused.
 - **Cure All** active sicknesses in one click.
 - **Set Bladder to `99%`** (`膀胱 → 99%（当前 XX%）`) in one click (automatically disabled on units without a Bladder amount).
+- **Set Calories to `200 kcal`** (`卡路里 → 200 千卡（当前 XXXX）`) in one click (automatically disabled on units without Calories, such as Bionics).
 - Includes the debug-only custom sickness **`尿频` (`OniUtils_FrequentUrination`)** (`FrequentUrinationSickness.cs`): zero natural infection vectors; sets Bladder to **`99%`** every **`30 s`** of game simulation time (default duration `3` cycles, non-lethal).
 
 ### Loopback Debug HTTP Bridge & Hot-Patch Loader
@@ -1055,7 +1074,7 @@ dotnet build Oni-Utils.csproj
 The `DeployToONI` MSBuild target automatically copies:
 - `Oni-Utils.dll`
 - `mod.yaml` and `mod_info.yaml`
-- `anim/**/*` (8 spliced extended-bridge KAnim packages + `oniutils_germfilter`, `oniutils_distiller`, `oniutils_condenser`, `oniutils_semipermeabletile`, and 25 `oniutils_solid_*` element sprite packs)
+- `anim/**/*` (8 spliced extended-bridge KAnim packages + `oniutils_germfilter`, `oniutils_distiller`, `oniutils_condenser`, `oniutils_crucible`, `oniutils_coldstorage`, `oniutils_semipermeabletile`, and 25 `oniutils_solid_*` element sprite packs)
 
 into:
 
@@ -1070,6 +1089,8 @@ python3 tools/generate_bridge_kanims.py
 python3 tools/generate_germfilter_kanim.py
 python3 tools/generate_distiller_kanim.py
 python3 tools/generate_condenser_kanim.py
+python3 tools/generate_crucible_kanim.py
+python3 tools/generate_coldstorage_kanim.py
 python3 tools/generate_solid_kanims.py
 python3 tools/generate_semipermeable_tile_kanim.py
 ```
@@ -1168,28 +1189,32 @@ Oni-Utils/
 ├── NitrogenChemistryBuildings.cs     # CraftingTable Urea fertilizer & Contactor Urea/ammonium salt displacement recipes
 ├── SuspendedDirtyWaterPatch.cs       # Toilet/pee waste redirect + WaterPurifier & FertilizerMaker compatibility
 ├── CyanideChemistryElements.cs       # HCN (x3) & NaCN (x3) element registration
-├── CyanideChemistryHazards.cs        # 7x7 lethal HCN exposure (!! alert, +300% breath drain/max loss, 1s death at ≤5 breath)
+├── CyanideChemistryHazards.cs        # 7x7 wall/liquid-blocked BFS lethal HCN exposure (!! alert, +300% breath drain/max loss, 1s death)
 ├── CyanideChemistryReactions.cs      # HCN(g) + NaOH(aq) -> NaCN(s) + Water
 ├── CyanideChemistryBuildings.cs      # Molecular Forge HCN bottle recipe, GoldAmalgam -80% nerf & MetalRefinery NaCN leaching
 ├── ArgonElements.cs                  # Debug-only inert noble gas Argon (x3; molarMass = 250 sinks below all gases)
 ├── CustomSolidTexturesPatch.cs       # Binds all 25 custom solid element KAnim sprite packs
 ├── CustomElementCodexFixPatch.cs     # Resolves Codex links on custom element debris/bottles via numeric SimHashes ID
 ├── SemiPermeableTile.cs              # Liquid-permeable, gas-impermeable tile (47-state auto-connect, isolation & liquid capture)
-├── DistillerBuilding.cs              # Adjustable 320–4096 W Distiller (10 kg chunked bath, boiling-point priority, germ-free gas)
+├── DistillerBuilding.cs              # Adjustable 320–4096 W Distiller (10 kg chunked bath, +18 K boil cap, germ-free gas)
 ├── CondenserBuilding.cs              # Unpowered Condenser (100 kg coolant buffer, 10 kg/s passthrough, 1 kg gas)
+├── CrucibleBuilding.cs               # 800 W Crucible (solid conduit in, liquid conduit out, halts on blocked output)
+├── ColdStorageBuilding.cs            # 3x3 50 t passive Cold Storage (200 kg coolant, bottles, 5 kg gas atmosphere, sealed sweeper access)
 ├── GypsumMedicalPatch.cs             # Auto-delivered 5 kg Gypsum cast (+50% HP recovery while injured)
 ├── tools/
 │   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
 │   ├── generate_germfilter_kanim.py  # Cutouts & BILD/ANIM generator for oniutils_germfilter (body/place/ui)
 │   ├── generate_distiller_kanim.py   # Homography-stabilized 240-frame blue-key KAnim & auto-edge blueprint generator for oniutils_distiller
 │   ├── generate_condenser_kanim.py   # Homography-stabilized 240-frame fringe-keyed KAnim & auto-edge blueprint generator for oniutils_condenser
+│   ├── generate_crucible_kanim.py    # 240-frame animated KAnim & blueprint generator for oniutils_crucible
+│   ├── generate_coldstorage_kanim.py # Animated door-swing & twitch KAnim generator for oniutils_coldstorage
 │   ├── generate_solid_kanims.py      # Cutouts & BILD/ANIM generator for custom solid elements (SS.jpeg / SS2.jpeg)
 │   ├── generate_semipermeable_tile_kanim.py # 47-state 8-bit blob auto-connecting KAnim generator for oniutils_semipermeabletile
 │   ├── generate_thermal_kanims.py    # Legacy static KAnim generator for oniutils_distiller & oniutils_condenser
 │   ├── inspect_routing.py            # Live HTTP telemetry inspector for SmartChoreRouter
 │   ├── test_debug_bridge.py          # Automated verification suite for the loopback debug bridge & hot-patcher
 │   └── hotpatch_test/                # Sample V1/V2/Broken hot-patch modules for verification
-├── anim/assets/                      # Generated bridge (span 2..5), germfilter, distiller, condenser, semipermeabletile & 25 solid KAnim packages
+├── anim/assets/                      # Generated bridge (span 2..5), germfilter, distiller, condenser, crucible, coldstorage, semipermeabletile & 25 solid KAnim packages
 └── docs/images/                      # Annotated README screenshots & solids/ icon sheet
 ```
 

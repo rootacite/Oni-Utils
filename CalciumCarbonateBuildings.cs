@@ -32,7 +32,7 @@ namespace OniUtils
         public static void RegisterStrings()
         {
             string name = STRINGS.UI.FormatAsLink("固液接触器", "CHEMICALREFINERY");
-            string desc = "将固体矿物或盐类与管道输入的液体充分混合反应，可用于溶液配制、酸碱中和、苛化制碱及乳化配方。\n反应生成的二氧化碳将在设备上方原地逸散。";
+            string desc = "将固体与液体混合以引发化学反应。\n\n生成的二氧化碳会原地逸散。";
             Strings.Add("STRINGS.BUILDINGS.PREFABS.CHEMICALREFINERY.NAME", name);
             Strings.Add("STRINGS.BUILDINGS.PREFABS.CHEMICALREFINERY.DESC", desc);
             STRINGS.BUILDINGS.PREFABS.CHEMICALREFINERY.NAME = name;

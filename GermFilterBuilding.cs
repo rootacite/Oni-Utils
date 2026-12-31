@@ -17,12 +17,12 @@ namespace OniUtils
             Strings.Add(prefix + ".NAME", STRINGS.UI.FormatAsLink("滤菌器", BuildingId.ToUpperInvariant()));
             Strings.Add(
                 prefix + ".DESC",
-                "从污染水中滤出病菌与干物质，并同水凝结为菌泥。内部干物质储满后，其余液体将直接流过。");
+                "干物质存满后，其余液体只会路过。");
             Strings.Add(
                 prefix + ".EFFECT",
-                "提取" + STRINGS.UI.FormatAsLink("污染水", "DIRTYWATER")
-                + "中的病菌与干物质，合成" + STRINGS.UI.FormatAsLink("菌泥", "SLIMEMOLD")
-                + "并排出剩余的" + STRINGS.UI.FormatAsLink("水", "WATER") + "或污染水。");
+                "从" + STRINGS.UI.FormatAsLink("污染水", "DIRTYWATER")
+                + "中滤出病菌与干物质，合成" + STRINGS.UI.FormatAsLink("菌泥", "SLIMEMOLD")
+                + "并排出剩余液体。");
         }
 
         public static void RegisterInBuildMenu()

@@ -7,7 +7,7 @@ namespace OniUtils
     /// <summary>
     /// 1-game-second simulation pass for nitrogen / urea / ammonia / ammonium natural reactions
     /// and open-world thermal decompositions:
-    ///   1. SuspendedDirtyWater &gt;= 119.35 °C -&gt; 60% Steam + 20% Urea(s) + 20% Dirt(s)
+    ///   1. SuspendedDirtyWater &gt;= 104 °C -&gt; 60% Steam + 20% Urea(s) + 20% Dirt(s)
     ///   2. AmmoniaWater(25%)   &gt;= 100 °C    -&gt; 25% Ammonia(g) + 75% Steam
     ///   3. Ammonia(g) + Water(l)             -&gt; AmmoniaWater(25%)  (mixed temp &lt; 100 °C)
     ///      Cell rule: water excess =&gt; NH3 cell becomes AmmoniaWater, water cell keeps leftover water;
@@ -190,7 +190,7 @@ namespace OniUtils
                 float mass = Grid.Mass[cell];
                 if (mass <= MinMassKg) continue;
 
-                // 1. SuspendedDirtyWater >= 119.35 °C -> 60% Steam + 20% Urea + 20% Dirt
+                // 1. SuspendedDirtyWater >= 104 °C -> 60% Steam + 20% Urea + 20% Dirt
                 if (idx == suspDwIdx)
                 {
                     if (Grid.Temperature[cell] >= NitrogenChemistryElements.SuspendedDirtyWaterBoilTempK)

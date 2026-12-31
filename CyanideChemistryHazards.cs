@@ -172,6 +172,19 @@ namespace OniUtils
             }
         }
 
+        private readonly int[] bfsQueue = new int[(CyanideChemistryHazards.PoisonRadius * 2 + 1) * (CyanideChemistryHazards.PoisonRadius * 2 + 1)];
+
+        private static readonly int[] BfsDx = { 1, -1, 0, 0 };
+        private static readonly int[] BfsDy = { 0, 0, 1, -1 };
+
+        private static bool IsGasBlocked(int cell)
+        {
+            return !Grid.IsValidCell(cell)
+                || Grid.Solid[cell]
+                || Grid.IsLiquid(cell)
+                || SemiPermeableTileManager.IsSemiPermeableTile(cell);
+        }
+
         private bool IsHcnNearby()
         {
             int rootCell = Grid.PosToCell(gameObject);
@@ -183,21 +196,50 @@ namespace OniUtils
             int cy = rootCell / width;
             ushort hcnIdx = CyanideChemistryElements.HydrogenCyanideIdx;
             int r = CyanideChemistryHazards.PoisonRadius;
+            int span = r * 2 + 1; // 7x7
 
-            for (int dy = -r; dy <= r; dy++)
+            // Zero-allocation 4-connected BFS bounded to the 7x7 box so HCN cannot pass through
+            // solid walls, closed airlocks, liquid locks, or semi-permeable tiles.
+            ulong visited = 0UL;
+            int head = 0;
+            int tail = 0;
+
+            void TryEnqueue(int dx, int dy)
             {
+                int nx = cx + dx;
                 int ny = cy + dy;
-                if (ny < 0 || ny >= height) continue;
-                int row = ny * width;
-                for (int dx = -r; dx <= r; dx++)
+                if (nx < 0 || nx >= width || ny < 0 || ny >= height) return;
+                int bit = (dy + r) * span + (dx + r);
+                ulong mask = 1UL << bit;
+                if ((visited & mask) != 0UL) return;
+                int c = ny * width + nx;
+                if (IsGasBlocked(c)) return;
+                visited |= mask;
+                bfsQueue[tail++] = (dx + r) | ((dy + r) << 4);
+            }
+
+            // Seed from both feet (0, 0) and head (0, 1) so thin puddle at feet doesn't block breathing zone.
+            TryEnqueue(0, 0);
+            TryEnqueue(0, 1);
+
+            while (head < tail)
+            {
+                int packed = bfsQueue[head++];
+                int dx = (packed & 0xF) - r;
+                int dy = ((packed >> 4) & 0xF) - r;
+                int c = (cy + dy) * width + (cx + dx);
+
+                if (Grid.ElementIdx[c] == hcnIdx && Grid.Mass[c] > 0.001f)
                 {
-                    int nx = cx + dx;
-                    if (nx < 0 || nx >= width) continue;
-                    int c = row + nx;
-                    if (Grid.ElementIdx[c] == hcnIdx && Grid.Mass[c] > 0.001f)
-                    {
-                        return true;
-                    }
+                    return true;
+                }
+
+                for (int dir = 0; dir < 4; dir++)
+                {
+                    int ndx = dx + BfsDx[dir];
+                    int ndy = dy + BfsDy[dir];
+                    if (ndx < -r || ndx > r || ndy < -r || ndy > r) continue;
+                    TryEnqueue(ndx, ndy);
                 }
             }
             return false;

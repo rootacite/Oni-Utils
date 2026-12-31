@@ -39,6 +39,8 @@ namespace OniUtils
             AcidCorrosion.RegisterStrings();
             DistillerRegistry.RegisterStrings();
             CondenserRegistry.RegisterStrings();
+            CrucibleRegistry.RegisterStrings();
+            ColdStorageRegistry.RegisterStrings();
             CorpseConveyable.RegisterStrings();
             Debug.Log("[Oni-Utils] Loaded and Harmony patches applied!");
         }
@@ -123,6 +125,7 @@ namespace OniUtils
             SemiPermeableTileManager.Reset();
             AcidCorrosion.Reset();
             ChemistryTickLock.Reset();
+            ColdStoragePatches.Reset();
         }
     }
 
