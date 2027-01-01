@@ -35,9 +35,11 @@ namespace OniUtils
 
         private static float shcSO2 = 0.622f;
         private static float shcWater = 4.179f;
+        private static float shcDirtyWater = 4.179f;
         private static float shcH2SO3 = 1.40f;
         private static float shcO2 = 1.005f;
         private static float shcNH3 = 2.175f;
+        private static float shcHClGas = 0.799f;
         private static bool shcReady;
 
         public static void RegisterStrings()
@@ -61,14 +63,18 @@ namespace OniUtils
             if (shcReady) return;
             Element so2 = ElementLoader.FindElementByHash(SulfurChemistryElements.SulfurDioxideHash);
             Element water = ElementLoader.FindElementByHash(SimHashes.Water);
+            Element dirtyWater = ElementLoader.FindElementByHash(SimHashes.DirtyWater);
             Element h2so3 = ElementLoader.FindElementByHash(SulfurChemistryElements.SulfurousAcidHash);
             Element o2 = ElementLoader.FindElementByHash(SimHashes.Oxygen);
             Element nh3 = ElementLoader.FindElementByHash(NitrogenChemistryElements.AmmoniaHash);
+            Element hclGas = ElementLoader.FindElementByHash(ChlorAlkaliElements.HydrogenChlorideHash);
             if (so2 != null) shcSO2 = so2.specificHeatCapacity;
             if (water != null) shcWater = water.specificHeatCapacity;
+            if (dirtyWater != null) shcDirtyWater = dirtyWater.specificHeatCapacity;
             if (h2so3 != null) shcH2SO3 = h2so3.specificHeatCapacity;
             if (o2 != null) shcO2 = o2.specificHeatCapacity;
             if (nh3 != null) shcNH3 = nh3.specificHeatCapacity;
+            if (hclGas != null) shcHClGas = hclGas.specificHeatCapacity;
             shcReady = true;
         }
 
@@ -135,7 +141,8 @@ namespace OniUtils
             out float usedLiquidMass,
             out float remainingLiquidMass,
             out float mixedTemp,
-            out SimHashes liquidHash)
+            out SimHashes liquidHash,
+            out float dirtMass)
         {
             productHash = SimHashes.Vacuum;
             absorbGasMass = 0f;
@@ -143,6 +150,7 @@ namespace OniUtils
             remainingLiquidMass = 0f;
             mixedTemp = gasTemp;
             liquidHash = SimHashes.Vacuum;
+            dirtMass = 0f;
 
             if (!ChemistryTickLock.IsReady() || !SulfurChemistryElements.EnsureIndices() || !Grid.IsValidCell(ventCell) || Grid.Solid[ventCell]
                 || SemiPermeableTileManager.IsSemiPermeableTile(ventCell))
@@ -159,25 +167,87 @@ namespace OniUtils
                 return false;
             }
 
-            if (gasHash == SulfurChemistryElements.SulfurDioxideHash && cellElemIdx == SulfurChemistryElements.WaterIdx)
+            bool isWater = cellElemIdx == SulfurChemistryElements.WaterIdx;
+            bool isDirty = cellElemIdx == SulfurChemistryElements.DirtyWaterIdx;
+            float liqShc = isDirty ? shcDirtyWater : shcWater;
+            float effWater = isDirty ? cellMass * SulfurChemistryReactions.DirtyWaterWaterFrac : cellMass;
+            SimHashes baseLiqHash = isDirty ? SimHashes.DirtyWater : SimHashes.Water;
+
+            if (gasHash == SulfurChemistryElements.SulfurDioxideHash && (isWater || isDirty))
             {
-                float maxAbsorb = cellMass * SulfurChemistryReactions.SO2PerWater;
+                float maxAbsorb = effWater * SulfurChemistryReactions.SO2PerWater;
                 absorbGasMass = gasMass > 0f ? Mathf.Min(gasMass, maxAbsorb) : Mathf.Min(1f, maxAbsorb);
                 if (absorbGasMass < MinMassKg)
                 {
                     return false;
                 }
 
-                mixedTemp = SulfurChemistryReactions.CalculateMixedTemperature(cellMass, shcWater, cellTemp, absorbGasMass, shcSO2, gasTemp);
+                mixedTemp = SulfurChemistryReactions.CalculateMixedTemperature(cellMass, liqShc, cellTemp, absorbGasMass, shcSO2, gasTemp);
                 if (mixedTemp >= SulfurChemistryElements.H2SO3DecompTempK)
                 {
                     return false;
                 }
 
-                usedLiquidMass = absorbGasMass * SulfurChemistryReactions.WaterPerSO2;
-                remainingLiquidMass = cellMass - usedLiquidMass;
+                float usedWater = absorbGasMass * SulfurChemistryReactions.WaterPerSO2;
+                float usedLiq = isDirty ? usedWater / SulfurChemistryReactions.DirtyWaterWaterFrac : usedWater;
+                usedLiquidMass = usedWater;
+                remainingLiquidMass = cellMass - usedLiq;
+                dirtMass = isDirty ? usedLiq * SulfurChemistryReactions.DirtyWaterDryMatterFrac : 0f;
                 productHash = SulfurChemistryElements.SulfurousAcidHash;
-                liquidHash = SimHashes.Water;
+                liquidHash = baseLiqHash;
+                return true;
+            }
+
+            if (gasHash == SulfurChemistryElements.SulfurTrioxideHash && (isWater || isDirty)
+                && SulfurChemistryReactions.GetSO3HydrationParams(SulfurChemistryElements.SulfurTrioxideHash, out float shcSO3, out float so3HeatKDTUPerKg))
+            {
+                float maxAbsorb = effWater * SulfurChemistryReactions.SO3PerWater;
+                absorbGasMass = gasMass > 0f ? Mathf.Min(gasMass, maxAbsorb) : Mathf.Min(1f, maxAbsorb);
+                if (absorbGasMass < MinMassKg)
+                {
+                    return false;
+                }
+
+                float usedWater = absorbGasMass * SulfurChemistryReactions.WaterPerSO3;
+                float usedLiq = isDirty ? usedWater / SulfurChemistryReactions.DirtyWaterWaterFrac : usedWater;
+                float remLiq = cellMass - usedLiq;
+                float remEffWater = isDirty ? remLiq * SulfurChemistryReactions.DirtyWaterWaterFrac : remLiq;
+                if (!SulfurChemistryReactions.TryComputeSO3HydrationTemp(
+                    absorbGasMass, shcSO3, gasTemp, so3HeatKDTUPerKg, usedWater, remEffWater, cellTemp, out mixedTemp))
+                {
+                    return false;
+                }
+
+                usedLiquidMass = usedWater;
+                remainingLiquidMass = remLiq;
+                dirtMass = isDirty ? usedLiq * SulfurChemistryReactions.DirtyWaterDryMatterFrac : 0f;
+                productHash = SulfurChemistryElements.SulfuricAcidHash;
+                liquidHash = baseLiqHash;
+                return true;
+            }
+
+            if (gasHash == ChlorAlkaliElements.HydrogenChlorideHash && (isWater || isDirty))
+            {
+                float maxAbsorb = effWater * ChlorAlkaliReactions.HClPerWater;
+                absorbGasMass = gasMass > 0f ? Mathf.Min(gasMass, maxAbsorb) : Mathf.Min(1f, maxAbsorb);
+                if (absorbGasMass < MinMassKg)
+                {
+                    return false;
+                }
+
+                mixedTemp = SulfurChemistryReactions.CalculateMixedTemperature(cellMass, liqShc, cellTemp, absorbGasMass, shcHClGas, gasTemp);
+                if (mixedTemp >= ChlorAlkaliElements.HClDecompTempK)
+                {
+                    return false;
+                }
+
+                float usedWater = absorbGasMass * ChlorAlkaliReactions.WaterPerHCl;
+                float usedLiq = isDirty ? usedWater / SulfurChemistryReactions.DirtyWaterWaterFrac : usedWater;
+                usedLiquidMass = usedWater;
+                remainingLiquidMass = cellMass - usedLiq;
+                dirtMass = isDirty ? usedLiq * SulfurChemistryReactions.DirtyWaterDryMatterFrac : 0f;
+                productHash = ChlorAlkaliElements.HydrochloricAcidHash;
+                liquidHash = baseLiqHash;
                 return true;
             }
 
@@ -200,25 +270,28 @@ namespace OniUtils
 
             if (NitrogenChemistryElements.EnsureIndices()
                 && gasHash == NitrogenChemistryElements.AmmoniaHash
-                && cellElemIdx == SulfurChemistryElements.WaterIdx)
+                && (isWater || isDirty))
             {
-                float maxAbsorb = cellMass * NitrogenChemistryReactions.NH3PerWater;
+                float maxAbsorb = effWater * NitrogenChemistryReactions.NH3PerWater;
                 absorbGasMass = gasMass > 0f ? Mathf.Min(gasMass, maxAbsorb) : Mathf.Min(1f, maxAbsorb);
                 if (absorbGasMass < MinMassKg)
                 {
                     return false;
                 }
 
-                mixedTemp = SulfurChemistryReactions.CalculateMixedTemperature(cellMass, shcWater, cellTemp, absorbGasMass, shcNH3, gasTemp);
+                mixedTemp = SulfurChemistryReactions.CalculateMixedTemperature(cellMass, liqShc, cellTemp, absorbGasMass, shcNH3, gasTemp);
                 if (mixedTemp >= NitrogenChemistryElements.AmmoniaWaterDecompTempK)
                 {
                     return false;
                 }
 
-                usedLiquidMass = absorbGasMass * NitrogenChemistryReactions.WaterPerNH3;
-                remainingLiquidMass = cellMass - usedLiquidMass;
+                float usedWater = absorbGasMass * NitrogenChemistryReactions.WaterPerNH3;
+                float usedLiq = isDirty ? usedWater / SulfurChemistryReactions.DirtyWaterWaterFrac : usedWater;
+                usedLiquidMass = usedWater;
+                remainingLiquidMass = cellMass - usedLiq;
+                dirtMass = isDirty ? usedLiq * SulfurChemistryReactions.DirtyWaterDryMatterFrac : 0f;
                 productHash = NitrogenChemistryElements.AmmoniaWaterHash;
-                liquidHash = SimHashes.Water;
+                liquidHash = baseLiqHash;
                 return true;
             }
 
@@ -601,7 +674,7 @@ namespace OniUtils
 
             if (!SulfurChemistryHazards.CanAbsorbIntoLiquid(
                 cell, gasHash, peekMass, peekTemp,
-                out _, out float absorbMass, out _, out float remLiquidMass, out _, out SimHashes liquidHash))
+                out _, out float absorbMass, out _, out float remLiquidMass, out _, out SimHashes liquidHash, out _))
             {
                 return;
             }
@@ -657,7 +730,7 @@ namespace OniUtils
             if (!SulfurChemistryHazards.CanAbsorbIntoLiquid(
                 cell, gasPE.ElementID, gasPE.Mass, gasPE.Temperature,
                 out SimHashes productHash, out float absorbGas, out float usedLiquid,
-                out float remainingLiquid, out float mixedTemp, out SimHashes liquidHash))
+                out float remainingLiquid, out float mixedTemp, out SimHashes liquidHash, out float dirtMass))
             {
                 return true;
             }
@@ -684,6 +757,14 @@ namespace OniUtils
 
             SimMessages.ReplaceElement(cell, productHash, CellEventLogger.Instance.ReceiveElementChanged,
                 productMass, mixedTemp, cellDiseaseIdx, keptDisease);
+            if (dirtMass > 0.0005f)
+            {
+                Element dirt = ElementLoader.FindElementByHash(SimHashes.Dirt);
+                if (dirt != null && dirt.substance != null)
+                {
+                    dirt.substance.SpawnResource(Grid.CellToPosCCC(cell, Grid.SceneLayer.Ore), dirtMass, mixedTemp, byte.MaxValue, 0);
+                }
+            }
             ChemistryTickLock.LockCell(cell);
 
             if (vent != null)

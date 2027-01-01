@@ -96,7 +96,8 @@ namespace OniUtils
             def.PowerInputOffset = new CellOffset(0, 0);
             def.Floodable = false;
             def.Overheatable = true;
-            def.OverheatTemperature = 398.15f; // Matches LiquidHeater base overheat (125 °C + material bonus)
+            // Built-in +350 °C overheat buffer (125 °C + 350 °C = 475 °C + material bonus).
+            def.OverheatTemperature = 398.15f + 350f;
 
             def.InputConduitType = ConduitType.Liquid;
             def.OutputConduitType = ConduitType.Gas;

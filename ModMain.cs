@@ -41,6 +41,7 @@ namespace OniUtils
             CondenserRegistry.RegisterStrings();
             CrucibleRegistry.RegisterStrings();
             ColdStorageRegistry.RegisterStrings();
+            LeadAcidBatteryRegistry.RegisterStrings();
             CorpseConveyable.RegisterStrings();
             Debug.Log("[Oni-Utils] Loaded and Harmony patches applied!");
         }

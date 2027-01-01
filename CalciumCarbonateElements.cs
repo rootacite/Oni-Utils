@@ -8,7 +8,7 @@ using UnityEngine;
 namespace OniUtils
 {
     /// <summary>
-    /// Registers the 14 custom elements for the calcium / carbonate / gypsum chemistry expansion
+    /// Registers the 17 custom elements for the calcium / carbonate / gypsum chemistry expansion
     /// (with full solid/liquid/gas phase chains using real-world transition temperatures):
     ///   - CalciumOxide            (生石灰,       sol,  mp 2572 °C)
     ///   - MoltenCalciumOxide      (熔融生石灰,   liq,  2572~2850 °C)
@@ -24,6 +24,8 @@ namespace OniUtils
     ///   - Gypsum                  (石膏,         sol,  mp 1460 °C; also medical cast item)
     ///   - MoltenGypsum            (熔融石膏,     liq,  1460~2000 °C)
     ///   - GypsumGas               (气态硫酸钙,   gas,  bp 2000 °C)
+    ///   - WoodAsh                 (草木灰,       sol,  lumber calcination byproduct)
+    ///   - LeadAcidElectrode       (铅酸电极,     sol,  CraftingTable battery electrode)
     /// </summary>
     public static class CalciumCarbonateElements
     {
@@ -42,6 +44,8 @@ namespace OniUtils
         public const string GypsumId = "Gypsum";
         public const string MoltenGypsumId = "MoltenGypsum";
         public const string GypsumGasId = "GypsumGas";
+        public const string WoodAshId = "WoodAsh";
+        public const string LeadAcidElectrodeId = "LeadAcidElectrode";
 
         public static readonly SimHashes CalciumOxideHash = (SimHashes)SulfurChemistryElements.SdbmLower(CalciumOxideId);
         public static readonly SimHashes MoltenCalciumOxideHash = (SimHashes)SulfurChemistryElements.SdbmLower(MoltenCalciumOxideId);
@@ -58,6 +62,8 @@ namespace OniUtils
         public static readonly SimHashes GypsumHash = (SimHashes)SulfurChemistryElements.SdbmLower(GypsumId);
         public static readonly SimHashes MoltenGypsumHash = (SimHashes)SulfurChemistryElements.SdbmLower(MoltenGypsumId);
         public static readonly SimHashes GypsumGasHash = (SimHashes)SulfurChemistryElements.SdbmLower(GypsumGasId);
+        public static readonly SimHashes WoodAshHash = (SimHashes)SulfurChemistryElements.SdbmLower(WoodAshId);
+        public static readonly SimHashes LeadAcidElectrodeHash = (SimHashes)SulfurChemistryElements.SdbmLower(LeadAcidElectrodeId);
 
         public static Tag CalciumOxideTag { get; private set; }
         public static Tag MoltenCalciumOxideTag { get; private set; }
@@ -74,6 +80,8 @@ namespace OniUtils
         public static Tag GypsumTag { get; private set; }
         public static Tag MoltenGypsumTag { get; private set; }
         public static Tag GypsumGasTag { get; private set; }
+        public static Tag WoodAshTag { get; private set; }
+        public static Tag LeadAcidElectrodeTag { get; private set; }
 
         public static ushort LimeIdx { get; private set; } = ushort.MaxValue;
         public static ushort CO2Idx { get; private set; } = ushort.MaxValue;
@@ -83,6 +91,8 @@ namespace OniUtils
         public static ushort SodiumCarbonateIdx { get; private set; } = ushort.MaxValue;
         public static ushort CalciumChlorideIdx { get; private set; } = ushort.MaxValue;
         public static ushort GypsumIdx { get; private set; } = ushort.MaxValue;
+        public static ushort WoodAshIdx { get; private set; } = ushort.MaxValue;
+        public static ushort LeadAcidElectrodeIdx { get; private set; } = ushort.MaxValue;
         public static ushort SodiumHydroxideSolidIdx { get; private set; } = ushort.MaxValue;
 
         // Molar masses (g/mol)
@@ -121,6 +131,8 @@ namespace OniUtils
         public static readonly Color32 GypsumColor = new Color32(242, 236, 224, 255);
         public static readonly Color32 MoltenGypsumColor = new Color32(240, 232, 216, 255);
         public static readonly Color32 GypsumGasColor = new Color32(244, 238, 226, 255);
+        public static readonly Color32 WoodAshColor = new Color32(126, 120, 112, 255);
+        public static readonly Color32 LeadAcidElectrodeColor = new Color32(138, 126, 122, 255);
 
         private static bool indicesReady;
 
@@ -190,6 +202,29 @@ namespace OniUtils
             Strings.Add("STRINGS.ELEMENTS.GYPSUMGAS.NAME", "气态硫酸钙");
             Strings.Add("STRINGS.ELEMENTS.GYPSUMGAS.DESC",
                 "2000 °C 以上汽化的硫酸钙蒸气。");
+
+            Strings.Add("STRINGS.ELEMENTS.WOODASH.NAME", "草木灰");
+            Strings.Add("STRINGS.ELEMENTS.WOODASH.DESC",
+                "木料在窑炉中煅烧后留下的灰白色碱性灰烬。\n" +
+                "在固液接触器中与水混合，可浸出<b>碳酸钠溶液</b>并留下<b>泥土</b>。");
+
+            Strings.Add("STRINGS.ELEMENTS.LEADACIDELECTRODE.NAME", "铅酸电极");
+            Strings.Add("STRINGS.ELEMENTS.LEADACIDELECTRODE.DESC",
+                "用铅与塑料压合而成的电极组件。\n" +
+                "在<b>工作台</b>合成，用于建造<b>铅酸智能电池</b>。");
+
+            if (!Strings.TryGet("STRINGS.MISC.TAGS.GYPSUM", out _))
+            {
+                Strings.Add("STRINGS.MISC.TAGS.GYPSUM", "石膏");
+            }
+            if (!Strings.TryGet("STRINGS.MISC.TAGS.WOODASH", out _))
+            {
+                Strings.Add("STRINGS.MISC.TAGS.WOODASH", "草木灰");
+            }
+            if (!Strings.TryGet("STRINGS.MISC.TAGS.LEADACIDELECTRODE", out _))
+            {
+                Strings.Add("STRINGS.MISC.TAGS.LEADACIDELECTRODE", "铅酸电极");
+            }
         }
 
         public static bool EnsureIndices()
@@ -211,6 +246,8 @@ namespace OniUtils
             SodiumCarbonateIdx = ElementLoader.GetElementIndex(SodiumCarbonateHash);
             CalciumChlorideIdx = ElementLoader.GetElementIndex(CalciumChlorideHash);
             GypsumIdx = ElementLoader.GetElementIndex(GypsumHash);
+            WoodAshIdx = ElementLoader.GetElementIndex(WoodAshHash);
+            LeadAcidElectrodeIdx = ElementLoader.GetElementIndex(LeadAcidElectrodeHash);
             SodiumHydroxideSolidIdx = ElementLoader.GetElementIndex(ChlorAlkaliElements.SodiumHydroxideHash);
 
             indicesReady = LimeIdx != ushort.MaxValue
@@ -221,9 +258,30 @@ namespace OniUtils
                 && SodiumCarbonateIdx != ushort.MaxValue
                 && CalciumChlorideIdx != ushort.MaxValue
                 && GypsumIdx != ushort.MaxValue
+                && WoodAshIdx != ushort.MaxValue
+                && LeadAcidElectrodeIdx != ushort.MaxValue
                 && SodiumHydroxideSolidIdx != ushort.MaxValue;
 
             return indicesReady;
+        }
+
+        internal static void ApplyGypsumMaterialModifiers()
+        {
+            Element gypsum = ElementLoader.FindElementByHash(GypsumHash);
+            if (gypsum == null || gypsum.attributeModifiers == null)
+            {
+                return;
+            }
+            for (int i = 0; i < gypsum.attributeModifiers.Count; i++)
+            {
+                Klei.AI.AttributeModifier existing = gypsum.attributeModifiers[i];
+                if (existing != null && existing.AttributeId == "Decor" && existing.IsMultiplier)
+                {
+                    return;
+                }
+            }
+            // ONI multiplier math: total = base + |base| * value; value = 1f adds +100% => 2x decor.
+            gypsum.attributeModifiers.Add(new Klei.AI.AttributeModifier("Decor", 1f, gypsum.name, is_multiplier: true));
         }
 
         public static void Reset()
@@ -273,6 +331,8 @@ namespace OniUtils
             EnsureSubstance(baseTable, list, mineralTemplate, GypsumHash, GypsumColor, false, Substance.SubstanceTexture.None, false);
             EnsureSubstance(baseTable, list, waterTemplate, MoltenGypsumHash, MoltenGypsumColor, true, Substance.SubstanceTexture.Thick, false);
             EnsureSubstance(baseTable, list, gasTemplate, GypsumGasHash, GypsumGasColor, false, Substance.SubstanceTexture.None, false);
+            EnsureSubstance(baseTable, list, mineralTemplate, WoodAshHash, WoodAshColor, false, Substance.SubstanceTexture.None, false);
+            EnsureSubstance(baseTable, list, mineralTemplate, LeadAcidElectrodeHash, LeadAcidElectrodeColor, false, Substance.SubstanceTexture.None, false);
         }
 
         private static void EnsureSubstance(
@@ -474,6 +534,16 @@ namespace OniUtils
             AddIfMissing(GypsumGasId, Element.State.Gas, 0.65f, 0.03f, MolarMassCaSO4,
                 2320f, 1f, 101.3f, 1.8f, 2273.15f, MoltenGypsumId, 10000f, null,
                 0.1f, 0f, 0f, 0f, 0.30f, 0.10f, "Unbreathable");
+
+            // 7. Wood Ash (草木灰): solid ash byproduct of lumber calcination
+            AddIfMissing(WoodAshId, Element.State.Solid, 0.85f, 0.65f, 100f,
+                298.15f, 1000f, 0f, 1600f, 0f, null, 10000f, null,
+                0f, 0f, 0f, 0f, 1f, 0.78f, "ConsumableOre", 0.25f, 5);
+
+            // 8. Lead-Acid Electrode (铅酸电极): CraftingTable component for Lead-Acid Smart Battery
+            AddIfMissing(LeadAcidElectrodeId, Element.State.Solid, 0.80f, 0.55f, 200f,
+                298.15f, 1000f, 0f, 1600f, 0f, null, 10000f, null,
+                0f, 0f, 0f, 0f, 1f, 0.78f, "ConsumableOre", 0.45f, 15);
         }
 
         internal static void RegisterCustomTags()
@@ -496,6 +566,8 @@ namespace OniUtils
             GypsumTag = RegisterOneTag(map, GypsumId, GypsumHash);
             MoltenGypsumTag = RegisterOneTag(map, MoltenGypsumId, MoltenGypsumHash);
             GypsumGasTag = RegisterOneTag(map, GypsumGasId, GypsumGasHash);
+            WoodAshTag = RegisterOneTag(map, WoodAshId, WoodAshHash);
+            LeadAcidElectrodeTag = RegisterOneTag(map, LeadAcidElectrodeId, LeadAcidElectrodeHash);
 
             indicesReady = false;
             EnsureIndices();
@@ -530,12 +602,15 @@ namespace OniUtils
         public static void Postfix()
         {
             CalciumCarbonateElements.RegisterCustomTags();
+            CalciumCarbonateElements.ApplyGypsumMaterialModifiers();
             Debug.Log($"[Oni-Utils] CalciumCarbonate elements registered: " +
                       $"CaO(idx={CalciumCarbonateElements.CalciumOxideIdx}), " +
                       $"Ca(OH)2(idx={CalciumCarbonateElements.CalciumHydroxideIdx}), " +
                       $"Na2CO3aq(idx={CalciumCarbonateElements.SodiumCarbonateSolutionIdx}), " +
                       $"CaCl2(idx={CalciumCarbonateElements.CalciumChlorideIdx}), " +
-                      $"Gypsum(idx={CalciumCarbonateElements.GypsumIdx}).");
+                      $"Gypsum(idx={CalciumCarbonateElements.GypsumIdx}), " +
+                      $"WoodAsh(idx={CalciumCarbonateElements.WoodAshIdx}), " +
+                      $"LeadAcidElectrode(idx={CalciumCarbonateElements.LeadAcidElectrodeIdx}).");
         }
     }
 }

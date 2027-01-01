@@ -45,6 +45,25 @@ namespace OniUtils
         public const float SO3HydrationHeatLiquidKDTUPerKg = 87.2f / (SulfurChemistryElements.MolarMassSO3 * 0.001f);
         public const float SO3HydrationHeatSolidKDTUPerKg = 73.7f / (SulfurChemistryElements.MolarMassSO3 * 0.001f);
 
+        // Polluted Water dry-matter ratio (matches GermFilter: 5% Dirt / 95% H2O by mass).
+        public const float DirtyWaterDryMatterFrac = 0.05f;
+        public const float DirtyWaterWaterFrac = 1f - DirtyWaterDryMatterFrac;
+
+        public static void SpawnDirtFromDirtyWater(int cell, float dirtyWaterMass, float temp)
+        {
+            float dirtMass = dirtyWaterMass * DirtyWaterDryMatterFrac;
+            if (dirtMass <= MinReactMassKg)
+            {
+                return;
+            }
+            Element dirt = ElementLoader.FindElementByHash(SimHashes.Dirt);
+            if (dirt == null || dirt.substance == null)
+            {
+                return;
+            }
+            dirt.substance.SpawnResource(Grid.CellToPosCCC(cell, Grid.SceneLayer.Ore), dirtMass, temp, byte.MaxValue, 0);
+        }
+
         private const float MinReactMassKg = 0.0005f;
         private const float TickIntervalSec = 1.0f;
 
@@ -60,6 +79,8 @@ namespace OniUtils
         private static float shcSO3Solid = 1.20f;
         private static float shcWater = 4.179f;
         private static float waterMaxMass = 1000f;
+        private static float shcDirtyWater = 4.179f;
+        private static float dirtyWaterMaxMass = 1000f;
         private static float shcH2SO3 = 1.40f;
         private static float h2so3MaxMass = 1000f;
         private static float shcH2SO4 = 1.42f;
@@ -83,6 +104,7 @@ namespace OniUtils
             Element h2so3 = ElementLoader.FindElementByHash(SulfurChemistryElements.SulfurousAcidHash);
             Element h2so4 = ElementLoader.FindElementByHash(SulfurChemistryElements.SulfuricAcidHash);
             Element o2 = ElementLoader.FindElementByHash(SimHashes.Oxygen);
+            Element dirtyWater = ElementLoader.FindElementByHash(SimHashes.DirtyWater);
             if (so2 != null) shcSO2 = so2.specificHeatCapacity;
             if (so3g != null) shcSO3Gas = so3g.specificHeatCapacity;
             if (so3l != null) shcSO3Liquid = so3l.specificHeatCapacity;
@@ -91,6 +113,11 @@ namespace OniUtils
             {
                 shcWater = water.specificHeatCapacity;
                 waterMaxMass = water.maxMass;
+            }
+            if (dirtyWater != null)
+            {
+                shcDirtyWater = dirtyWater.specificHeatCapacity;
+                dirtyWaterMaxMass = dirtyWater.maxMass;
             }
             if (h2so3 != null)
             {
@@ -217,6 +244,7 @@ namespace OniUtils
             ushort h2so3Idx = SulfurChemistryElements.SulfurousAcidIdx;
             ushort h2so4Idx = SulfurChemistryElements.SulfuricAcidIdx;
             ushort waterIdx = SulfurChemistryElements.WaterIdx;
+            ushort dirtyWaterIdx = SulfurChemistryElements.DirtyWaterIdx;
             ushort o2Idx = SulfurChemistryElements.OxygenIdx;
             ushort steamIdx = SulfurChemistryElements.SteamIdx;
             ushort vacIdx = SulfurChemistryElements.VacuumIdx;
@@ -251,7 +279,7 @@ namespace OniUtils
                     {
                         continue;
                     }
-                    TryReactSO2WithAdjacentWater(cell, cx, cy, width, height, mass, temp, waterIdx, so2Idx, h2so3Idx);
+                    TryReactSO2WithAdjacentWater(cell, cx, cy, width, height, mass, temp, waterIdx, dirtyWaterIdx, so2Idx, h2so3Idx);
                 }
                 else if (idx == so3Idx || idx == lso3Idx || idx == sso3Idx)
                 {
@@ -274,7 +302,7 @@ namespace OniUtils
                     float heatPerKg = idx == so3Idx
                         ? SO3HydrationHeatGasKDTUPerKg
                         : (idx == lso3Idx ? SO3HydrationHeatLiquidKDTUPerKg : SO3HydrationHeatSolidKDTUPerKg);
-                    TryReactSO3WithAdjacentWater(cell, cx, cy, width, height, mass, temp, waterIdx, so3Hash, shc, heatPerKg);
+                    TryReactSO3WithAdjacentWater(cell, cx, cy, width, height, mass, temp, waterIdx, dirtyWaterIdx, so3Hash, shc, heatPerKg);
                 }
                 else if (idx == h2so3Idx)
                 {
@@ -301,7 +329,7 @@ namespace OniUtils
         private static bool TryReactSO2WithAdjacentWater(
             int so2Cell, int cx, int cy, int width, int height,
             float so2Mass, float so2Temp,
-            ushort waterIdx, ushort so2Idx, ushort h2so3Idx)
+            ushort waterIdx, ushort dirtyWaterIdx, ushort so2Idx, ushort h2so3Idx)
         {
             for (int d = 0; d < 4; d++)
             {
@@ -316,43 +344,53 @@ namespace OniUtils
                 {
                     continue;
                 }
-                if (Grid.ElementIdx[waterCell] != waterIdx || Grid.Mass[waterCell] < MinReactMassKg)
+                ushort liquidIdx = Grid.ElementIdx[waterCell];
+                bool isDirty = liquidIdx == dirtyWaterIdx;
+                if ((!isDirty && liquidIdx != waterIdx) || Grid.Mass[waterCell] < MinReactMassKg)
                 {
                     continue;
                 }
 
                 float waterMass = Grid.Mass[waterCell];
                 float waterTemp = Grid.Temperature[waterCell];
-                float mixedTemp = CalculateMixedTemperature(waterMass, shcWater, waterTemp, so2Mass, shcSO2, so2Temp);
+                float liqShc = isDirty ? shcDirtyWater : shcWater;
+                float effWater = isDirty ? waterMass * DirtyWaterWaterFrac : waterMass;
+                float mixedTemp = CalculateMixedTemperature(waterMass, liqShc, waterTemp, so2Mass, shcSO2, so2Temp);
                 if (mixedTemp >= SulfurChemistryElements.H2SO3DecompTempK)
                 {
                     continue;
                 }
 
                 float needWater = so2Mass * WaterPerSO2;
-                float needSO2 = waterMass * SO2PerWater;
+                float needSO2 = effWater * SO2PerWater;
+                float liqMaxMass = isDirty ? dirtyWaterMaxMass : waterMaxMass;
+                SimHashes liqHash = isDirty ? SimHashes.DirtyWater : SimHashes.Water;
                 byte diseaseIdx = Grid.DiseaseIdx[waterCell];
                 int diseaseCount = Grid.DiseaseCount[waterCell];
 
-                if (waterMass > needWater + MinReactMassKg)
+                if (effWater > needWater + MinReactMassKg)
                 {
-                    // Water excess: original water cell becomes SulfurousAcid.
-                    // Remaining water tries to merge into OTHER adjacent Water cells first;
-                    // any unmerged remainder moves into the original SO2 cell (else SO2 cell becomes Vacuum).
+                    // Liquid excess: original liquid cell becomes SulfurousAcid.
+                    // Remaining liquid merges into adjacent same-liquid cells first, else moves into the SO2 cell.
                     float acidMass = so2Mass + needWater;
-                    float remWater = waterMass - needWater;
-                    int acidDisease = Mathf.RoundToInt(diseaseCount * (needWater / waterMass));
+                    float usedLiq = isDirty ? needWater / DirtyWaterWaterFrac : needWater;
+                    float remLiq = waterMass - usedLiq;
+                    int acidDisease = Mathf.RoundToInt(diseaseCount * Mathf.Clamp01(usedLiq / waterMass));
                     int remDiseaseTotal = diseaseCount - acidDisease;
 
                     SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfurousAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
-                        acidMass, mixedTemp, diseaseIdx, acidDisease);
+                        acidMass, mixedTemp, acidDisease > 0 ? diseaseIdx : byte.MaxValue, acidDisease);
+                    if (isDirty)
+                    {
+                        SpawnDirtFromDirtyWater(waterCell, usedLiq, mixedTemp);
+                    }
 
-                    float leftWater = remWater;
+                    float leftLiq = remLiq;
                     int leftDisease = remDiseaseTotal;
                     int wx = waterCell % width;
                     int wy = waterCell / width;
 
-                    for (int nd = 0; nd < 4 && leftWater > MinReactMassKg; nd++)
+                    for (int nd = 0; nd < 4 && leftLiq > MinReactMassKg; nd++)
                     {
                         int nnx = wx + NeighborDX[nd];
                         int nny = wy + NeighborDY[nd];
@@ -365,33 +403,33 @@ namespace OniUtils
                         {
                             continue;
                         }
-                        if (Grid.ElementIdx[nCell] != waterIdx)
+                        if (Grid.ElementIdx[nCell] != liquidIdx)
                         {
                             continue;
                         }
 
                         float alreadyAdded = ChemistryTickLock.GetPendingLiquidAdd(nCell);
-                        float availCap = waterMaxMass - (Grid.Mass[nCell] + alreadyAdded);
+                        float availCap = liqMaxMass - (Grid.Mass[nCell] + alreadyAdded);
                         if (availCap <= MinReactMassKg)
                         {
                             continue;
                         }
 
-                        float moveWater = Mathf.Min(leftWater, availCap);
-                        int moveDisease = leftDisease > 0 ? Mathf.RoundToInt(leftDisease * (moveWater / leftWater)) : 0;
+                        float moveLiq = Mathf.Min(leftLiq, availCap);
+                        int moveDisease = leftDisease > 0 ? Mathf.RoundToInt(leftDisease * (moveLiq / leftLiq)) : 0;
 
-                        SimMessages.AddRemoveSubstance(nCell, SimHashes.Water, CellEventLogger.Instance.ExhaustSimUpdate,
-                            moveWater, waterTemp, diseaseIdx, moveDisease);
-                        ChemistryTickLock.RecordPendingLiquidAdd(nCell, moveWater);
+                        SimMessages.AddRemoveSubstance(nCell, liqHash, CellEventLogger.Instance.ExhaustSimUpdate,
+                            moveLiq, waterTemp, moveDisease > 0 ? diseaseIdx : byte.MaxValue, moveDisease);
+                        ChemistryTickLock.RecordPendingLiquidAdd(nCell, moveLiq);
 
-                        leftWater -= moveWater;
+                        leftLiq -= moveLiq;
                         leftDisease -= moveDisease;
                     }
 
-                    if (leftWater > MinReactMassKg)
+                    if (leftLiq > MinReactMassKg)
                     {
-                        SimMessages.ReplaceElement(so2Cell, SimHashes.Water, CellEventLogger.Instance.ReceiveElementChanged,
-                            leftWater, waterTemp, diseaseIdx, leftDisease);
+                        SimMessages.ReplaceElement(so2Cell, liqHash, CellEventLogger.Instance.ReceiveElementChanged,
+                            leftLiq, waterTemp, leftDisease > 0 ? diseaseIdx : byte.MaxValue, leftDisease);
                     }
                     else
                     {
@@ -401,21 +439,29 @@ namespace OniUtils
                 }
                 else if (so2Mass > needSO2 + MinReactMassKg)
                 {
-                    // SO2 excess: water cell becomes SulfurousAcid, SO2 cell remains SO2.
-                    float acidMass = waterMass + needSO2;
+                    // SO2 excess: liquid cell becomes SulfurousAcid, SO2 cell remains SO2.
+                    float acidMass = effWater + needSO2;
                     float remSO2 = so2Mass - needSO2;
 
                     SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfurousAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
-                        acidMass, mixedTemp, diseaseIdx, diseaseCount);
+                        acidMass, mixedTemp, diseaseCount > 0 ? diseaseIdx : byte.MaxValue, diseaseCount);
+                    if (isDirty)
+                    {
+                        SpawnDirtFromDirtyWater(waterCell, waterMass, mixedTemp);
+                    }
                     SimMessages.ReplaceElement(so2Cell, SulfurChemistryElements.SulfurDioxideHash, CellEventLogger.Instance.ReceiveElementChanged,
                         remSO2, so2Temp, byte.MaxValue, 0);
                 }
                 else
                 {
                     // Exact stoichiometric match: liquid cell becomes SulfurousAcid, SO2 cell clears to Vacuum.
-                    float acidMass = waterMass + so2Mass;
+                    float acidMass = effWater + so2Mass;
                     SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfurousAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
-                        acidMass, mixedTemp, diseaseIdx, diseaseCount);
+                        acidMass, mixedTemp, diseaseCount > 0 ? diseaseIdx : byte.MaxValue, diseaseCount);
+                    if (isDirty)
+                    {
+                        SpawnDirtFromDirtyWater(waterCell, waterMass, mixedTemp);
+                    }
                     SimMessages.ReplaceElement(so2Cell, SimHashes.Vacuum, CellEventLogger.Instance.ReceiveElementChanged,
                         0f, 0f, byte.MaxValue, 0);
                 }
@@ -430,7 +476,7 @@ namespace OniUtils
         private static bool TryReactSO3WithAdjacentWater(
             int so3Cell, int cx, int cy, int width, int height,
             float so3Mass, float so3Temp,
-            ushort waterIdx, SimHashes so3Hash, float shcSO3, float heatKDTUPerKg)
+            ushort waterIdx, ushort dirtyWaterIdx, SimHashes so3Hash, float shcSO3, float heatKDTUPerKg)
         {
             for (int d = 0; d < 4; d++)
             {
@@ -445,50 +491,63 @@ namespace OniUtils
                 {
                     continue;
                 }
-                if (Grid.ElementIdx[waterCell] != waterIdx || Grid.Mass[waterCell] < MinReactMassKg)
+                ushort liquidIdx = Grid.ElementIdx[waterCell];
+                bool isDirty = liquidIdx == dirtyWaterIdx;
+                if ((!isDirty && liquidIdx != waterIdx) || Grid.Mass[waterCell] < MinReactMassKg)
                 {
                     continue;
                 }
 
                 float waterMass = Grid.Mass[waterCell];
                 float waterTemp = Grid.Temperature[waterCell];
+                float effWater = isDirty ? waterMass * DirtyWaterWaterFrac : waterMass;
                 float needWater = so3Mass * WaterPerSO3;
-                float needSO3 = waterMass * SO3PerWater;
+                float needSO3 = effWater * SO3PerWater;
 
                 float usedSO3 = Mathf.Min(so3Mass, needSO3);
-                float usedWater = Mathf.Min(waterMass, needWater);
-                float remWater = Mathf.Max(0f, waterMass - needWater);
+                float usedWater = Mathf.Min(effWater, needWater);
+                float usedLiq = isDirty ? usedWater / DirtyWaterWaterFrac : usedWater;
+                float remLiq = Mathf.Max(0f, waterMass - usedLiq);
+                float remEffWater = isDirty ? remLiq * DirtyWaterWaterFrac : remLiq;
                 if (usedSO3 < MinReactMassKg || usedWater < MinReactMassKg)
                 {
                     continue;
                 }
 
-                if (!TryComputeSO3HydrationTemp(usedSO3, shcSO3, so3Temp, heatKDTUPerKg, usedWater, remWater, waterTemp, out float outTemp))
+                if (!TryComputeSO3HydrationTemp(usedSO3, shcSO3, so3Temp, heatKDTUPerKg, usedWater, remEffWater, waterTemp, out float outTemp))
                 {
                     continue;
                 }
 
+                float liqMaxMass = isDirty ? dirtyWaterMaxMass : waterMaxMass;
+                SimHashes liqHash = isDirty ? SimHashes.DirtyWater : SimHashes.Water;
                 byte diseaseIdx = Grid.DiseaseIdx[waterCell];
                 int diseaseCount = Grid.DiseaseCount[waterCell];
 
-                if (waterMass > needWater + MinReactMassKg)
+                if (effWater > needWater + MinReactMassKg)
                 {
-                    // Water excess: original water cell becomes SulfuricAcid.
-                    // Remaining water merges into OTHER adjacent Water cells first (carrying outTemp to conserve exotherm);
+                    // Liquid excess: original liquid cell becomes SulfuricAcid.
+                    // Remaining liquid merges into adjacent same-liquid cells first (carrying outTemp to conserve exotherm);
                     // any unmerged remainder moves into the original SO3 cell (else SO3 cell becomes Vacuum).
                     float acidMass = so3Mass + needWater;
-                    int acidDisease = Mathf.RoundToInt(diseaseCount * (needWater / waterMass));
+                    float usedLiqExcess = isDirty ? needWater / DirtyWaterWaterFrac : needWater;
+                    float remLiqExcess = waterMass - usedLiqExcess;
+                    int acidDisease = Mathf.RoundToInt(diseaseCount * Mathf.Clamp01(usedLiqExcess / waterMass));
                     int remDiseaseTotal = diseaseCount - acidDisease;
 
                     SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfuricAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
                         acidMass, outTemp, acidDisease > 0 ? diseaseIdx : byte.MaxValue, acidDisease);
+                    if (isDirty)
+                    {
+                        SpawnDirtFromDirtyWater(waterCell, usedLiqExcess, outTemp);
+                    }
 
-                    float leftWater = remWater;
+                    float leftLiq = remLiqExcess;
                     int leftDisease = remDiseaseTotal;
                     int wx = waterCell % width;
                     int wy = waterCell / width;
 
-                    for (int nd = 0; nd < 4 && leftWater > MinReactMassKg; nd++)
+                    for (int nd = 0; nd < 4 && leftLiq > MinReactMassKg; nd++)
                     {
                         int nnx = wx + NeighborDX[nd];
                         int nny = wy + NeighborDY[nd];
@@ -501,33 +560,33 @@ namespace OniUtils
                         {
                             continue;
                         }
-                        if (Grid.ElementIdx[nCell] != waterIdx)
+                        if (Grid.ElementIdx[nCell] != liquidIdx)
                         {
                             continue;
                         }
 
                         float alreadyAdded = ChemistryTickLock.GetPendingLiquidAdd(nCell);
-                        float availCap = waterMaxMass - (Grid.Mass[nCell] + alreadyAdded);
+                        float availCap = liqMaxMass - (Grid.Mass[nCell] + alreadyAdded);
                         if (availCap <= MinReactMassKg)
                         {
                             continue;
                         }
 
-                        float moveWater = Mathf.Min(leftWater, availCap);
-                        int moveDisease = leftDisease > 0 ? Mathf.RoundToInt(leftDisease * (moveWater / leftWater)) : 0;
+                        float moveLiq = Mathf.Min(leftLiq, availCap);
+                        int moveDisease = leftDisease > 0 ? Mathf.RoundToInt(leftDisease * (moveLiq / leftLiq)) : 0;
 
-                        SimMessages.AddRemoveSubstance(nCell, SimHashes.Water, CellEventLogger.Instance.ExhaustSimUpdate,
-                            moveWater, outTemp, moveDisease > 0 ? diseaseIdx : byte.MaxValue, moveDisease);
-                        ChemistryTickLock.RecordPendingLiquidAdd(nCell, moveWater);
+                        SimMessages.AddRemoveSubstance(nCell, liqHash, CellEventLogger.Instance.ExhaustSimUpdate,
+                            moveLiq, outTemp, moveDisease > 0 ? diseaseIdx : byte.MaxValue, moveDisease);
+                        ChemistryTickLock.RecordPendingLiquidAdd(nCell, moveLiq);
 
-                        leftWater -= moveWater;
+                        leftLiq -= moveLiq;
                         leftDisease -= moveDisease;
                     }
 
-                    if (leftWater > MinReactMassKg)
+                    if (leftLiq > MinReactMassKg)
                     {
-                        SimMessages.ReplaceElement(so3Cell, SimHashes.Water, CellEventLogger.Instance.ReceiveElementChanged,
-                            leftWater, outTemp, leftDisease > 0 ? diseaseIdx : byte.MaxValue, leftDisease);
+                        SimMessages.ReplaceElement(so3Cell, liqHash, CellEventLogger.Instance.ReceiveElementChanged,
+                            leftLiq, outTemp, leftDisease > 0 ? diseaseIdx : byte.MaxValue, leftDisease);
                     }
                     else
                     {
@@ -537,21 +596,29 @@ namespace OniUtils
                 }
                 else if (so3Mass > needSO3 + MinReactMassKg)
                 {
-                    // SO3 excess: water cell becomes SulfuricAcid, SO3 cell retains remaining SO3.
-                    float acidMass = waterMass + needSO3;
+                    // SO3 excess: liquid cell becomes SulfuricAcid, SO3 cell retains remaining SO3.
+                    float acidMass = effWater + needSO3;
                     float remSO3 = so3Mass - needSO3;
 
                     SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfuricAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
                         acidMass, outTemp, diseaseCount > 0 ? diseaseIdx : byte.MaxValue, diseaseCount);
+                    if (isDirty)
+                    {
+                        SpawnDirtFromDirtyWater(waterCell, waterMass, outTemp);
+                    }
                     SimMessages.ReplaceElement(so3Cell, so3Hash, CellEventLogger.Instance.ReceiveElementChanged,
                         remSO3, so3Temp, byte.MaxValue, 0);
                 }
                 else
                 {
-                    // Exact match: water cell becomes SulfuricAcid, SO3 cell clears to Vacuum.
-                    float acidMass = waterMass + so3Mass;
+                    // Exact match: liquid cell becomes SulfuricAcid, SO3 cell clears to Vacuum.
+                    float acidMass = effWater + so3Mass;
                     SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfuricAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
                         acidMass, outTemp, diseaseCount > 0 ? diseaseIdx : byte.MaxValue, diseaseCount);
+                    if (isDirty)
+                    {
+                        SpawnDirtFromDirtyWater(waterCell, waterMass, outTemp);
+                    }
                     SimMessages.ReplaceElement(so3Cell, SimHashes.Vacuum, CellEventLogger.Instance.ReceiveElementChanged,
                         0f, 0f, byte.MaxValue, 0);
                 }
@@ -946,39 +1013,49 @@ namespace OniUtils
                 {
                     continue;
                 }
-                if (Grid.ElementIdx[waterCell] != waterIdx || Grid.Mass[waterCell] < MinMassKg)
+                int cellIdx = Grid.ElementIdx[waterCell];
+                bool isDirty = cellIdx == SulfurChemistryElements.DirtyWaterIdx;
+                if ((!isDirty && cellIdx != waterIdx) || Grid.Mass[waterCell] < MinMassKg)
                 {
                     continue;
                 }
 
                 float waterMass = Grid.Mass[waterCell];
                 float waterTemp = Grid.Temperature[waterCell];
-                float needSO3 = waterMass * SulfurChemistryReactions.SO3PerWater;
+                float effWater = isDirty ? waterMass * SulfurChemistryReactions.DirtyWaterWaterFrac : waterMass;
+                float needSO3 = effWater * SulfurChemistryReactions.SO3PerWater;
                 float usedSO3 = Mathf.Min(maxReactSO3, needSO3);
                 float usedWater = usedSO3 * SulfurChemistryReactions.WaterPerSO3;
-                float remWater = Mathf.Max(0f, waterMass - usedWater);
+                float usedLiq = isDirty ? usedWater / SulfurChemistryReactions.DirtyWaterWaterFrac : usedWater;
+                float remLiq = Mathf.Max(0f, waterMass - usedLiq);
+                float remEffWater = isDirty ? remLiq * SulfurChemistryReactions.DirtyWaterWaterFrac : remLiq;
                 if (usedSO3 < MinMassKg || usedWater < MinMassKg)
                 {
                     continue;
                 }
 
                 if (!SulfurChemistryReactions.TryComputeSO3HydrationTemp(
-                    usedSO3, shcSO3, so3Temp, heatKDTUPerKg, usedWater, remWater, waterTemp, out float outTemp))
+                    usedSO3, shcSO3, so3Temp, heatKDTUPerKg, usedWater, remEffWater, waterTemp, out float outTemp))
                 {
                     continue;
                 }
 
                 float acidMass = usedSO3 + usedWater;
+                SimHashes liqHash = isDirty ? SimHashes.DirtyWater : SimHashes.Water;
                 byte dIdx = Grid.DiseaseIdx[waterCell];
                 int dCount = Grid.DiseaseCount[waterCell];
 
-                if (remWater > MinMassKg)
+                if (remLiq > MinMassKg)
                 {
-                    int acidDisease = dCount > 0 ? Mathf.RoundToInt(dCount * (usedWater / waterMass)) : 0;
+                    int acidDisease = dCount > 0 ? Mathf.RoundToInt(dCount * Mathf.Clamp01(usedLiq / waterMass)) : 0;
                     int remDisease = dCount - acidDisease;
 
-                    SimMessages.ReplaceElement(waterCell, SimHashes.Water, CellEventLogger.Instance.ReceiveElementChanged,
-                        remWater, outTemp, remDisease > 0 ? dIdx : byte.MaxValue, remDisease);
+                    SimMessages.ReplaceElement(waterCell, liqHash, CellEventLogger.Instance.ReceiveElementChanged,
+                        remLiq, outTemp, remDisease > 0 ? dIdx : byte.MaxValue, remDisease);
+                    if (isDirty)
+                    {
+                        SulfurChemistryReactions.SpawnDirtFromDirtyWater(waterCell, usedLiq, outTemp);
+                    }
 
                     if (FallingWater.instance != null)
                     {
@@ -995,6 +1072,10 @@ namespace OniUtils
                 {
                     SimMessages.ReplaceElement(waterCell, SulfurChemistryElements.SulfuricAcidHash, CellEventLogger.Instance.ReceiveElementChanged,
                         acidMass, outTemp, dCount > 0 ? dIdx : byte.MaxValue, dCount);
+                    if (isDirty)
+                    {
+                        SulfurChemistryReactions.SpawnDirtFromDirtyWater(waterCell, usedLiq, outTemp);
+                    }
                 }
 
                 ChemistryTickLock.LockCell(waterCell);

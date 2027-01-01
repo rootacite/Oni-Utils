@@ -90,6 +90,7 @@ namespace OniUtils
         private static readonly int[] DY = { 1, 0, 0, -1 };
 
         private static float shcWater = 4.179f, waterMaxMass = 1000f;
+        private static float shcDirtyWater = 4.179f, dirtyWaterMaxMass = 1000f;
         private static float shcCl2 = 0.48f;
         private static float shcHClGas = 0.799f;
         private static float shcHClAq = 3.20f;
@@ -109,6 +110,8 @@ namespace OniUtils
             if (shcReady) return;
             Element w = ElementLoader.FindElementByHash(SimHashes.Water);
             if (w != null) { shcWater = w.specificHeatCapacity; waterMaxMass = w.maxMass; }
+            Element dw = ElementLoader.FindElementByHash(SimHashes.DirtyWater);
+            if (dw != null) { shcDirtyWater = dw.specificHeatCapacity; dirtyWaterMaxMass = dw.maxMass; }
             Element cl = ElementLoader.FindElementByHash(SimHashes.ChlorineGas);
             if (cl != null) shcCl2 = cl.specificHeatCapacity;
             Element hclg = ElementLoader.FindElementByHash(ChlorAlkaliElements.HydrogenChlorideHash);
@@ -203,7 +206,7 @@ namespace OniUtils
                     if (!TryAbsorbGasIntoWater(cell, cx, cy, width, height, mass, temp,
                             waterIdx, shcCl2, Cl2PerWater, WaterPerCl2,
                             ChlorAlkaliElements.ChlorineWaterHash, SimHashes.ChlorineGas,
-                            ChlorAlkaliElements.ChlorineWaterDecompTempK)
+                            ChlorAlkaliElements.ChlorineWaterDecompTempK, allowDirtyWater: false)
                         && !TryReactCl2WithSulfurousAcid(cell, cx, cy, width, height, mass, temp, h2so3Idx, hclGasIdx, vacIdx)
                         && !TryReactCl2WithNaOHSolution(cell, cx, cy, width, height, mass, temp, naohAqIdx))
                     {
@@ -220,7 +223,7 @@ namespace OniUtils
                     if (!TryAbsorbGasIntoWater(cell, cx, cy, width, height, mass, temp,
                             waterIdx, shcHClGas, HClPerWater, WaterPerHCl,
                             ChlorAlkaliElements.HydrochloricAcidHash, ChlorAlkaliElements.HydrogenChlorideHash,
-                            ChlorAlkaliElements.HClDecompTempK)
+                            ChlorAlkaliElements.HClDecompTempK, allowDirtyWater: true)
                         && !TryReactHClGasWithNaOHSolution(cell, cx, cy, width, height, mass, temp, naohAqIdx))
                     {
                         continue;
@@ -567,7 +570,7 @@ namespace OniUtils
             int gasCell, int cx, int cy, int width, int height,
             float gasMass, float gasTemp,
             ushort waterIdx, float gasShc, float gasPerWater, float waterPerGas,
-            SimHashes productHash, SimHashes gasHash, float maxTempK)
+            SimHashes productHash, SimHashes gasHash, float maxTempK, bool allowDirtyWater)
         {
             for (int d = 0; d < 4; d++)
             {
@@ -576,47 +579,68 @@ namespace OniUtils
                 if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
                 int waterCell = ny * width + nx;
                 if (ChemistryTickLock.IsCellLocked(waterCell) || ChemistryTickLock.HasPendingLiquid(waterCell) || SemiPermeableTileManager.IsSemiPermeableTile(waterCell)) continue;
-                if (Grid.ElementIdx[waterCell] != waterIdx || Grid.Mass[waterCell] < MinMassKg) continue;
+                ushort cellIdx = Grid.ElementIdx[waterCell];
+                bool isDirty = allowDirtyWater && cellIdx == SulfurChemistryElements.DirtyWaterIdx;
+                if ((!isDirty && cellIdx != waterIdx) || Grid.Mass[waterCell] < MinMassKg) continue;
 
                 float waterMass = Grid.Mass[waterCell];
                 float waterTemp = Grid.Temperature[waterCell];
-                float mixedTemp = SulfurChemistryReactions.CalculateMixedTemperature(waterMass, shcWater, waterTemp, gasMass, gasShc, gasTemp);
+                float effWater = isDirty ? waterMass * SulfurChemistryReactions.DirtyWaterWaterFrac : waterMass;
+                float mixedTemp = SulfurChemistryReactions.CalculateMixedTemperature(waterMass, isDirty ? shcDirtyWater : shcWater, waterTemp, gasMass, gasShc, gasTemp);
                 if (mixedTemp >= maxTempK) continue;
 
                 float needWater = gasMass * waterPerGas;
-                float needGas = waterMass * gasPerWater;
+                float needGas = effWater * gasPerWater;
+                SimHashes liqHash = isDirty ? SimHashes.DirtyWater : SimHashes.Water;
+                float liqMaxMass = isDirty ? dirtyWaterMaxMass : waterMaxMass;
                 byte dIdx = Grid.DiseaseIdx[waterCell];
                 int dCount = Grid.DiseaseCount[waterCell];
 
-                if (waterMass > needWater + MinMassKg)
+                if (effWater > needWater + MinMassKg)
                 {
-                    // Water excess: original water cell becomes product liquid;
-                    // leftover water merges into other adjacent Water cells first, else moves into gasCell.
+                    // Liquid excess: original liquid cell becomes product liquid;
+                    // leftover liquid merges into other adjacent same-liquid cells first, else moves into gasCell.
                     float prodMass = gasMass + needWater;
-                    float remWater = waterMass - needWater;
-                    int prodDisease = productHash == ChlorAlkaliElements.ChlorineWaterHash ? 0 : Mathf.RoundToInt(dCount * (needWater / waterMass));
+                    float usedLiq = isDirty ? needWater / SulfurChemistryReactions.DirtyWaterWaterFrac : needWater;
+                    float remLiq = waterMass - usedLiq;
+                    int prodDisease = productHash == ChlorAlkaliElements.ChlorineWaterHash
+                        ? 0
+                        : Mathf.RoundToInt(dCount * Mathf.Clamp01(usedLiq / waterMass));
                     int remDisease = productHash == ChlorAlkaliElements.ChlorineWaterHash ? 0 : (dCount - prodDisease);
 
                     SimMessages.ReplaceElement(waterCell, productHash, CellEventLogger.Instance.ReceiveElementChanged,
                         prodMass, mixedTemp, prodDisease > 0 ? dIdx : byte.MaxValue, prodDisease);
+                    if (isDirty)
+                    {
+                        SulfurChemistryReactions.SpawnDirtFromDirtyWater(waterCell, usedLiq, mixedTemp);
+                    }
 
                     DistributeExcessLiquid(waterCell, gasCell, width, height,
-                        waterIdx, SimHashes.Water, waterMaxMass,
-                        remWater, waterTemp, dIdx, remDisease);
+                        cellIdx, liqHash, liqMaxMass,
+                        remLiq, waterTemp, dIdx, remDisease);
                 }
                 else if (gasMass > needGas + MinMassKg)
                 {
-                    float prodMass = waterMass + needGas;
+                    float prodMass = effWater + needGas;
                     float remGas = gasMass - needGas;
                     SimMessages.ReplaceElement(waterCell, productHash, CellEventLogger.Instance.ReceiveElementChanged,
                         prodMass, mixedTemp, byte.MaxValue, 0);
+                    if (isDirty)
+                    {
+                        SulfurChemistryReactions.SpawnDirtFromDirtyWater(waterCell, waterMass, mixedTemp);
+                    }
                     SimMessages.ReplaceElement(gasCell, gasHash, CellEventLogger.Instance.ReceiveElementChanged,
                         remGas, gasTemp, byte.MaxValue, 0);
                 }
                 else
                 {
+                    float prodMass = effWater + gasMass;
                     SimMessages.ReplaceElement(waterCell, productHash, CellEventLogger.Instance.ReceiveElementChanged,
-                        waterMass + gasMass, mixedTemp, byte.MaxValue, 0);
+                        prodMass, mixedTemp, byte.MaxValue, 0);
+                    if (isDirty)
+                    {
+                        SulfurChemistryReactions.SpawnDirtFromDirtyWater(waterCell, waterMass, mixedTemp);
+                    }
                     SimMessages.ReplaceElement(gasCell, SimHashes.Vacuum, CellEventLogger.Instance.ReceiveElementChanged,
                         0f, 0f, byte.MaxValue, 0);
                 }

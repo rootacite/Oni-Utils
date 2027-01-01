@@ -165,6 +165,11 @@ namespace OniUtils
             go.GetComponent<KPrefabID>().AddTag(GameTags.OverlayBehindConduits);
             AttachSecondaryPorts(go);
 
+            // Allow toggling manual Duplicant operations in the Automatable Storage side screen
+            // (default: manual allowed so existing Cold Storage behavior is preserved until unchecked).
+            Automatable automatable = go.AddOrGet<Automatable>();
+            automatable.SetAutomationOnly(false);
+
             // Drive all 3 conduit ports manually via ConduitFlow so coolant/gas never mix into storage.items.
             if (go.TryGetComponent<ConduitDispenser>(out ConduitDispenser dispenser) && dispenser != null)
             {
@@ -189,10 +194,14 @@ namespace OniUtils
     ///   - Bottom-left / bottom-right: Required Liquid Coolant In / Out (max 200 kg buffer; new liquid displaces
     ///     existing coolant out, blocking input if output cannot accept it).
     ///   - Top-center: Optional Gas In (max 5 kg buffer).
-    ///   - Every 0.2 s, strictly conserves DTUs by thermally equilibrating coolant + gas + stored items.
+    ///   - Every 0.2 s, strictly conserves DTUs by exchanging heat using actual element thermal conductivities
+    ///     with a 45x conductivity boost (based on ONI's GameUtil.ForceConduction mass scaling):
+    ///       * Coolant <-> Gas: k_eff = 45 * sqrt(k_c * k_g) * min(m_c, m_g)
+    ///       * Gas <-> Items: k_eff = 45 * min(k_g, k_i) * min(m_g, m_i)
+    ///       * Coolant <-> Items: floor/wall coil contact, k_eff = 45 * min(k_c, k_i) * sqrt(min(m_c, m_i)) * groundTransferScale (0.0625)
     ///   - While gas buffer is non-empty, stored rottables see that gas's atmosphere quality and temperature
     ///     (ignoring the ambient room); when empty, vanilla ambient-room behavior applies.
-    ///   - Duplicant deposits open the vault doors for 3 s, venting internal gas at 500 g/s.
+    ///   - Duplicant deposits/pickups open the vault doors for 3 s, venting internal gas at 500 g/s.
     ///   - Auto-sweeper deposits and pickups keep doors sealed and trigger a brief twitch animation.
     /// </summary>
     [SerializationConfig(MemberSerialization.OptIn)]
@@ -204,6 +213,9 @@ namespace OniUtils
         public const float GasVentRateKgPerSec = 0.5f; // 500 g/s while open
         public const float MaxExternalGasPressureKg = 5.0f; // Overpressure cap to prevent infinite high-pressure storage exploits
         public const float DoorOpenDurationSec = 3.0f;
+        public const float ThermalConductivityBoost = 45.0f;
+        // Matches vanilla SimTemperatureTransfer.groundTransferScale (1/16) for passive floor/wall coil contact.
+        private const float CoilContactScale = 0.0625f;
         private const float PhaseTransitionMarginK = 3f; // Matches vanilla sim.dll 3 K hysteresis
         private const float Eps = 1e-4f;
         private const float MinTempK = 1f;
@@ -566,8 +578,8 @@ namespace OniUtils
                 }
             }
 
-            // 2. High-efficiency thermal equilibration across coolant + internal gas + all stored items
-            EquilibrateTemperatures();
+            // 2. Conductive heat exchange using actual thermal conductivities with a 45x boost
+            ExchangeHeat(dt);
 
             // 3. Allow pure element items inside the vault to undergo native phase transitions (3 K hysteresis)
             ProcessStoredPhaseTransitions();
@@ -628,8 +640,25 @@ namespace OniUtils
             }
         }
 
-        private void EquilibrateTemperatures()
+        private struct ThermalItem
         {
+            public PrimaryElement Pe;
+            public double MassKg;
+            public double TempK;
+            public double HeatCap;
+            public double Conductivity;
+            public double PendingHeat;
+        }
+
+        private readonly List<ThermalItem> thermalItems = new List<ThermalItem>();
+
+        private void ExchangeHeat(float dt)
+        {
+            if (dt <= 0f)
+            {
+                return;
+            }
+
             bool hasCoolant = coolantMassKg > Eps && coolantHash != (int)SimHashes.Vacuum;
             bool hasGas = HasInternalGas;
             if (!hasCoolant && !hasGas)
@@ -637,31 +666,51 @@ namespace OniUtils
                 return;
             }
 
-            float totalCap = 0f;
-            float weightedTemp = 0f;
-
-            if (hasCoolant)
+            Element cElem = hasCoolant ? ElementLoader.FindElementByHash((SimHashes)coolantHash) : null;
+            if (cElem == null)
             {
-                Element cElem = ElementLoader.FindElementByHash((SimHashes)coolantHash);
-                if (cElem != null)
+                hasCoolant = false;
+            }
+
+            Element gElem = hasGas ? ElementLoader.FindElementByHash((SimHashes)gasHash) : null;
+            if (gElem == null)
+            {
+                hasGas = false;
+            }
+
+            if (!hasCoolant && !hasGas)
+            {
+                return;
+            }
+
+            double cMass = hasCoolant ? coolantMassKg : 0.0;
+            double cTemp = hasCoolant ? Mathf.Clamp(coolantTempK, MinTempK, MaxTempK) : 0.0;
+            double cCap = hasCoolant ? cMass * Math.Max(0.001, cElem.specificHeatCapacity) : 0.0;
+            double cCond = hasCoolant ? Math.Max(0.0, cElem.thermalConductivity) : 0.0;
+
+            double gMass = hasGas ? gasMassKg : 0.0;
+            double gTemp = hasGas ? Mathf.Clamp(gasTempK, MinTempK, MaxTempK) : 0.0;
+            double gCap = hasGas ? gMass * Math.Max(0.001, gElem.specificHeatCapacity) : 0.0;
+            double gCond = hasGas ? Math.Max(0.0, gElem.thermalConductivity) : 0.0;
+
+            // 1. Coolant <-> Gas (fluid geometric mean TC * min(m_c, m_g), 45x boost)
+            if (hasCoolant && hasGas && cCond > 0.0 && gCond > 0.0 && cCap > 1e-9 && gCap > 1e-9)
+            {
+                double kEff = ThermalConductivityBoost * Math.Sqrt(cCond * gCond);
+                double conductance = kEff * Math.Min(cMass, gMass);
+                double deltaT = cTemp - gTemp;
+                if (Math.Abs(deltaT) > 1e-6)
                 {
-                    float cCap = coolantMassKg * Mathf.Max(0.001f, cElem.specificHeatCapacity);
-                    totalCap += cCap;
-                    weightedTemp += cCap * Mathf.Clamp(coolantTempK, MinTempK, MaxTempK);
+                    double rawQ = deltaT * conductance * dt;
+                    double maxQ = (cCap * gCap) / (cCap + gCap) * Math.Abs(deltaT);
+                    double appliedQ = Math.Max(-maxQ, Math.Min(maxQ, rawQ));
+                    cTemp -= appliedQ / cCap;
+                    gTemp += appliedQ / gCap;
                 }
             }
 
-            if (hasGas)
-            {
-                Element gElem = ElementLoader.FindElementByHash((SimHashes)gasHash);
-                if (gElem != null)
-                {
-                    float gCap = gasMassKg * Mathf.Max(0.001f, gElem.specificHeatCapacity);
-                    totalCap += gCap;
-                    weightedTemp += gCap * Mathf.Clamp(gasTempK, MinTempK, MaxTempK);
-                }
-            }
-
+            // Collect valid stored items into reusable buffer
+            thermalItems.Clear();
             List<GameObject> items = storage != null ? storage.items : null;
             if (items != null)
             {
@@ -672,41 +721,143 @@ namespace OniUtils
                     {
                         continue;
                     }
-                    float iCap = pe.Mass * Mathf.Max(0.001f, pe.Element.specificHeatCapacity);
-                    totalCap += iCap;
-                    weightedTemp += iCap * Mathf.Clamp(pe.Temperature, MinTempK, MaxTempK);
+                    double iMass = pe.Mass;
+                    double iCap = iMass * Math.Max(0.001, pe.Element.specificHeatCapacity);
+                    double iCond = Math.Max(0.0, pe.Element.thermalConductivity);
+                    if (iCap <= 1e-9 || iCond <= 0.0)
+                    {
+                        continue;
+                    }
+                    thermalItems.Add(new ThermalItem
+                    {
+                        Pe = pe,
+                        MassKg = iMass,
+                        TempK = Mathf.Clamp(pe.Temperature, MinTempK, MaxTempK),
+                        HeatCap = iCap,
+                        Conductivity = iCond,
+                        PendingHeat = 0.0
+                    });
                 }
             }
 
-            if (totalCap <= 1e-6f)
+            if (thermalItems.Count > 0)
+            {
+                // 2. Gas <-> Items (ForceConduction min TC * min(m_g, m_i), 45x boost)
+                if (hasGas && gCond > 0.0 && gCap > 1e-9)
+                {
+                    ExchangeStarGraph(ref gTemp, gMass, gCap, gCond, 1.0, useSqrtMass: false, dt);
+                }
+
+                // 3. Coolant <-> Items (passive coil contact: min TC * sqrt(min(m_c, m_i)) * groundTransferScale, 45x boost)
+                if (hasCoolant && cCond > 0.0 && cCap > 1e-9)
+                {
+                    ExchangeStarGraph(ref cTemp, cMass, cCap, cCond, CoilContactScale, useSqrtMass: true, dt);
+                }
+
+                for (int i = 0; i < thermalItems.Count; i++)
+                {
+                    ThermalItem ti = thermalItems[i];
+                    float newTemp = Mathf.Clamp((float)ti.TempK, MinTempK, MaxTempK);
+                    if (newTemp != ti.Pe.Temperature)
+                    {
+                        ti.Pe.Temperature = newTemp;
+                    }
+                }
+                thermalItems.Clear();
+            }
+
+            if (hasCoolant)
+            {
+                coolantTempK = Mathf.Clamp((float)cTemp, MinTempK, MaxTempK);
+            }
+            if (hasGas)
+            {
+                gasTempK = Mathf.Clamp((float)gTemp, MinTempK, MaxTempK);
+            }
+        }
+
+        // Exact DTU-conserving, oscillation-free star-graph heat transfer between a central fluid reservoir
+        // (coolant or internal gas) and all stored items using ONI's ForceConduction min(k_a, k_b) formula.
+        private void ExchangeStarGraph(ref double centerTemp, double centerMass, double centerCap, double centerCond, double contactScale, bool useSqrtMass, double dt)
+        {
+            double qSum = 0.0;
+            bool anyActive = false;
+            int count = thermalItems.Count;
+
+            for (int i = 0; i < count; i++)
+            {
+                ThermalItem ti = thermalItems[i];
+                double deltaT = centerTemp - ti.TempK;
+                if (Math.Abs(deltaT) <= 1e-6)
+                {
+                    ti.PendingHeat = 0.0;
+                    thermalItems[i] = ti;
+                    continue;
+                }
+
+                double minMass = Math.Min(centerMass, ti.MassKg);
+                double massFactor = useSqrtMass ? Math.Sqrt(minMass) : minMass;
+                double kEff = ThermalConductivityBoost * Math.Min(centerCond, ti.Conductivity);
+                double rawQ = deltaT * kEff * massFactor * contactScale * dt;
+                // Clamp each pair so a single leaf never overshoots the center temperature on its own.
+                double pairCap = (centerCap * ti.HeatCap) / (centerCap + ti.HeatCap);
+                double maxPairQ = pairCap * Math.Abs(deltaT);
+                double q = Math.Max(-maxPairQ, Math.Min(maxPairQ, rawQ));
+                ti.PendingHeat = q;
+                thermalItems[i] = ti;
+                qSum += q;
+                anyActive = true;
+            }
+
+            if (!anyActive)
             {
                 return;
             }
 
-            float eqTemp = Mathf.Clamp(weightedTemp / totalCap, MinTempK, MaxTempK);
-            if (hasCoolant)
+            // Uniformly scale down only if applying all pending transfers together would cause the center
+            // to cross past any leaf's post-step temperature (prevents oscillation and order bias).
+            double scale = 1.0;
+            double centerRate = qSum / centerCap;
+            for (int i = 0; i < count; i++)
             {
-                coolantTempK = eqTemp;
-            }
-            if (hasGas)
-            {
-                gasTempK = eqTemp;
-            }
-            if (items != null)
-            {
-                for (int i = 0; i < items.Count; i++)
+                ThermalItem ti = thermalItems[i];
+                if (ti.PendingHeat == 0.0)
                 {
-                    GameObject item = items[i];
-                    if (item == null || !item.TryGetComponent<PrimaryElement>(out PrimaryElement pe) || pe == null || pe.Mass <= Eps || pe.Element == null)
-                    {
-                        continue;
-                    }
-                    if (Mathf.Abs(pe.Temperature - eqTemp) > 1e-3f)
-                    {
-                        pe.Temperature = eqTemp;
-                    }
+                    continue;
+                }
+                double deltaT = centerTemp - ti.TempK;
+                double denom = centerRate + ti.PendingHeat / ti.HeatCap;
+                if (deltaT > 0.0 && denom > 0.0)
+                {
+                    double lim = deltaT / denom;
+                    if (lim < scale) scale = lim;
+                }
+                else if (deltaT < 0.0 && denom < 0.0)
+                {
+                    double lim = deltaT / denom;
+                    if (lim < scale) scale = lim;
                 }
             }
+
+            if (scale < 0.0) scale = 0.0;
+            if (scale == 0.0) return;
+
+            double appliedSum = 0.0;
+            for (int i = 0; i < count; i++)
+            {
+                ThermalItem ti = thermalItems[i];
+                if (ti.PendingHeat == 0.0)
+                {
+                    continue;
+                }
+                double q = ti.PendingHeat * scale;
+                ti.TempK += q / ti.HeatCap;
+                ti.PendingHeat = 0.0;
+                thermalItems[i] = ti;
+                appliedSum += q;
+            }
+
+            centerTemp -= appliedSum / centerCap;
         }
 
         private struct PendingPhaseTransition
@@ -976,11 +1127,14 @@ namespace OniUtils
             descriptors.Add(new Descriptor(
                 "气调容量：5千克",
                 "库内有气体时按该气体判定保鲜；开门时以 500 克/秒向外逸散。"));
+            descriptors.Add(new Descriptor(
+                "导热加成：45×",
+                "按 ONI ForceConduction 质量缩放与实际热导率守恒换热（液-气几何平均×min质量，气-物取小×min质量，盘管直触取小×√min质量/16）。"));
         }
 
         public List<Descriptor> GetDescriptors(GameObject go)
         {
-            var list = new List<Descriptor>(2);
+            var list = new List<Descriptor>(3);
             CollectDescriptors(go, list);
             return list;
         }
@@ -1316,6 +1470,53 @@ namespace OniUtils
             }
             __result = q;
             return false;
+        }
+    }
+
+    // Prevent manual "Empty Storage" dumping when automation-only is enabled.
+    [HarmonyPatch(typeof(DropAllWorkable), nameof(DropAllWorkable.DropAll))]
+    public static class DropAllWorkable_DropAll_ColdStoragePatch
+    {
+        public static bool Prefix(DropAllWorkable __instance)
+        {
+            if (__instance == null)
+            {
+                return true;
+            }
+            if (!__instance.TryGetComponent<ColdStorage>(out ColdStorage _))
+            {
+                return true;
+            }
+            if (__instance.TryGetComponent<Automatable>(out Automatable automatable) && automatable != null && automatable.GetAutomationOnly())
+            {
+                return false;
+            }
+            return true;
+        }
+    }
+
+    // Block Duplicant food/edible fetch sensors (ClosestEdibleSensor / ClosestPickupableSensor) from taking
+    // items out of a ColdStorage whose manual operations are disabled. Auto-Sweepers use IsFetchablePickup
+    // via SolidTransferArm, so they remain unaffected.
+    [HarmonyPatch(
+        typeof(FetchManager),
+        nameof(FetchManager.IsFetchablePickup_Exclude),
+        new[] { typeof(KPrefabID), typeof(Storage), typeof(float), typeof(HashSet<Tag>), typeof(Tag[]), typeof(Storage) })]
+    public static class FetchManager_IsFetchablePickup_Exclude_ColdStoragePatch
+    {
+        public static void Postfix(Storage source, ref bool __result)
+        {
+            if (!__result || source == null)
+            {
+                return;
+            }
+            if (source.TryGetComponent<ColdStorage>(out ColdStorage _)
+                && source.TryGetComponent<Automatable>(out Automatable automatable)
+                && automatable != null
+                && automatable.GetAutomationOnly())
+            {
+                __result = false;
+            }
         }
     }
 

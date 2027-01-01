@@ -59,7 +59,8 @@ namespace OniUtils
                 "• 氯化氢 + 氨水 → 水 + 氯化铵\n" +
                 "• 氨气 + 硫酸 → 硫酸铵\n" +
                 "• 三氧化硫 + 氨水 → 水 + 硫酸铵\n" +
-                "• 氰化氢 + 氢氧化钠溶液 → 水 + 氰化钠";
+                "• 氰化氢 + 氢氧化钠溶液 → 水 + 氰化钠\n" +
+                "• 二氧化硫/三氧化硫/氯化氢/氨气 + 污染水 → 对应酸碱 + 泥土";
 
             Strings.Add("STRINGS.BUILDINGS.PREFABS.CO2SCRUBBER.NAME", name);
             Strings.Add("STRINGS.BUILDINGS.PREFABS.CO2SCRUBBER.DESC", desc);
@@ -290,6 +291,46 @@ namespace OniUtils
                     LiquidIn = ChlorAlkaliElements.SodiumHydroxideSolutionHash, LiquidInRate = 1.000f,
                     LiquidOut = SimHashes.Water, LiquidOutRate = CyanideChemistryReactions.WaterOutPerNaOHAqHCN,
                     SolidOut = CyanideChemistryElements.SodiumCyanideHash, SolidOutRate = CyanideChemistryReactions.NaCNPerNaOHAq
+                },
+                // 22. SO2(g) + DirtyWater (95% H2O + 5% dry) -> SulfurousAcid + Dirt
+                new ScrubberRecipe
+                {
+                    GasIn = SulfurChemistryElements.SulfurDioxideHash,
+                    GasRate = SulfurChemistryReactions.DirtyWaterWaterFrac * SulfurChemistryReactions.SO2PerWater,
+                    LiquidIn = SimHashes.DirtyWater, LiquidInRate = 1.000f,
+                    LiquidOut = SulfurChemistryElements.SulfurousAcidHash,
+                    LiquidOutRate = SulfurChemistryReactions.DirtyWaterWaterFrac * (1f + SulfurChemistryReactions.SO2PerWater),
+                    SolidOut = SimHashes.Dirt, SolidOutRate = SulfurChemistryReactions.DirtyWaterDryMatterFrac
+                },
+                // 23. SO3(g) + DirtyWater -> SulfuricAcid + Dirt
+                new ScrubberRecipe
+                {
+                    GasIn = SulfurChemistryElements.SulfurTrioxideHash,
+                    GasRate = SulfurChemistryReactions.DirtyWaterWaterFrac * SulfurChemistryReactions.SO3PerWater,
+                    LiquidIn = SimHashes.DirtyWater, LiquidInRate = 1.000f,
+                    LiquidOut = SulfurChemistryElements.SulfuricAcidHash,
+                    LiquidOutRate = SulfurChemistryReactions.DirtyWaterWaterFrac * (1f + SulfurChemistryReactions.SO3PerWater),
+                    SolidOut = SimHashes.Dirt, SolidOutRate = SulfurChemistryReactions.DirtyWaterDryMatterFrac
+                },
+                // 24. HCl(g) + DirtyWater -> HydrochloricAcid + Dirt
+                new ScrubberRecipe
+                {
+                    GasIn = ChlorAlkaliElements.HydrogenChlorideHash,
+                    GasRate = SulfurChemistryReactions.DirtyWaterWaterFrac * ChlorAlkaliReactions.HClPerWater,
+                    LiquidIn = SimHashes.DirtyWater, LiquidInRate = 1.000f,
+                    LiquidOut = ChlorAlkaliElements.HydrochloricAcidHash,
+                    LiquidOutRate = SulfurChemistryReactions.DirtyWaterWaterFrac * (1f + ChlorAlkaliReactions.HClPerWater),
+                    SolidOut = SimHashes.Dirt, SolidOutRate = SulfurChemistryReactions.DirtyWaterDryMatterFrac
+                },
+                // 25. NH3(g) + DirtyWater -> AmmoniaWater(25%) + Dirt
+                new ScrubberRecipe
+                {
+                    GasIn = NitrogenChemistryElements.AmmoniaHash,
+                    GasRate = SulfurChemistryReactions.DirtyWaterWaterFrac * NitrogenChemistryReactions.NH3PerWater,
+                    LiquidIn = SimHashes.DirtyWater, LiquidInRate = 1.000f,
+                    LiquidOut = NitrogenChemistryElements.AmmoniaWaterHash,
+                    LiquidOutRate = SulfurChemistryReactions.DirtyWaterWaterFrac * (1f + NitrogenChemistryReactions.NH3PerWater),
+                    SolidOut = SimHashes.Dirt, SolidOutRate = SulfurChemistryReactions.DirtyWaterDryMatterFrac
                 }
             };
             return recipes;
@@ -473,9 +514,11 @@ namespace OniUtils
         [MyCmpGet] private Electrolyzer electrolyzer = null;
         [MyCmpGet] private ConduitConsumer conduitConsumer = null;
         [MyCmpGet] private KSelectable selectable = null;
+        [MyCmpGet] private Building building = null;
 
         private const float OutputTempK = 343.15f; // 70 °C (vanilla Electrolyzer)
-        private const float RateKgPerSec = 1.0f;
+        private const float WaterRateKgPerSec = 1.0f;
+        private const float BrineRateKgPerSec = 3.0f; // Brine electrolysis runs 3x faster than Water
         private const float EmptyGraceSec = 0.6f;
 
         // 30% Brine electrolysis: 2 NaCl + 2 H2O -> 2 NaOH + H2 + Cl2
@@ -554,6 +597,7 @@ namespace OniUtils
 
             if (liq == null)
             {
+                UpdateConduitInputRate(null);
                 if (storage.MassStored() >= 1.9f && !loggedStallWarning)
                 {
                     stallWarnTimer += dt;
@@ -585,7 +629,9 @@ namespace OniUtils
             stallWarnTimer = 0f;
             loggedStallWarning = false;
 
-            float consume = Mathf.Min(liq.Mass, RateKgPerSec * dt);
+            UpdateConduitInputRate(liq);
+            float rateKgPerSec = liq.ElementID == SimHashes.Brine ? BrineRateKgPerSec : WaterRateKgPerSec;
+            float consume = Mathf.Min(liq.Mass, rateKgPerSec * dt);
             if (consume <= 0.0005f)
             {
                 operational.SetActive(false);
@@ -620,6 +666,31 @@ namespace OniUtils
 
             electrolyzer.UpdateMeter();
             operational.SetActive(true);
+        }
+
+        private void UpdateConduitInputRate(PrimaryElement currentLiq)
+        {
+            if (conduitConsumer == null)
+            {
+                return;
+            }
+
+            bool wantsBrineRate = currentLiq != null && currentLiq.ElementID == SimHashes.Brine;
+            if (!wantsBrineRate && building != null)
+            {
+                ConduitFlow liquidFlow = Conduit.GetFlowManager(ConduitType.Liquid);
+                if (liquidFlow != null)
+                {
+                    ConduitFlow.ConduitContents pipeContents = liquidFlow.GetContents(building.GetUtilityInputCell());
+                    wantsBrineRate = pipeContents.mass > 0.001f && pipeContents.element == SimHashes.Brine;
+                }
+            }
+
+            float targetRate = wantsBrineRate ? BrineRateKgPerSec : WaterRateKgPerSec;
+            if (Mathf.Abs(conduitConsumer.consumptionRate - targetRate) > 0.01f)
+            {
+                conduitConsumer.consumptionRate = targetRate;
+            }
         }
 
         private void SetOverpressured(bool value)

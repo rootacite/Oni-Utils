@@ -103,6 +103,7 @@ namespace OniUtils
         private static readonly int[] DY = { 1, 0, 0, -1 };
 
         private static float shcWater = 4.179f, waterMaxMass = 1000f;
+        private static float shcDirtyWater = 4.179f;
         private static float shcNH3 = 2.175f;
         private static float shcNH3Aq = 4.28f;
         private static float shcHClGas = 0.799f;
@@ -123,6 +124,8 @@ namespace OniUtils
             if (shcReady) return;
             Element w = ElementLoader.FindElementByHash(SimHashes.Water);
             if (w != null) { shcWater = w.specificHeatCapacity; waterMaxMass = w.maxMass; }
+            Element dw = ElementLoader.FindElementByHash(SimHashes.DirtyWater);
+            if (dw != null) shcDirtyWater = dw.specificHeatCapacity;
             Element nh3 = ElementLoader.FindElementByHash(NitrogenChemistryElements.AmmoniaHash);
             if (nh3 != null) shcNH3 = nh3.specificHeatCapacity;
             Element nh3aq = ElementLoader.FindElementByHash(NitrogenChemistryElements.AmmoniaWaterHash);
@@ -175,6 +178,7 @@ namespace OniUtils
             ushort nh4ClIdx = NitrogenChemistryElements.AmmoniumChlorideIdx;
             ushort nh42SO4Idx = NitrogenChemistryElements.AmmoniumSulfateIdx;
             ushort waterIdx = SulfurChemistryElements.WaterIdx;
+            ushort dirtyWaterIdx = SulfurChemistryElements.DirtyWaterIdx;
             ushort hclGasIdx = ChlorAlkaliElements.HydrogenChlorideIdx;
             ushort hclAqIdx = ChlorAlkaliElements.HydrochloricAcidIdx;
             ushort h2so4Idx = SulfurChemistryElements.SulfuricAcidIdx;
@@ -219,7 +223,7 @@ namespace OniUtils
                 // 3. NH3(g) + H2O(l) / HCl(g) / HCl(aq) / H2SO4(l)
                 if (idx == nh3Idx)
                 {
-                    TryReactAmmoniaGasWithNeighbors(cell, mass, Grid.Temperature[cell], width, height, waterIdx, hclGasIdx, hclAqIdx, h2so4Idx);
+                    TryReactAmmoniaGasWithNeighbors(cell, mass, Grid.Temperature[cell], width, height, waterIdx, dirtyWaterIdx, hclGasIdx, hclAqIdx, h2so4Idx);
                     continue;
                 }
 
@@ -307,7 +311,7 @@ namespace OniUtils
 
         private static void TryReactAmmoniaGasWithNeighbors(
             int nh3Cell, float nh3Mass, float nh3Temp, int width, int height,
-            ushort waterIdx, ushort hclGasIdx, ushort hclAqIdx, ushort h2so4Idx)
+            ushort waterIdx, ushort dirtyWaterIdx, ushort hclGasIdx, ushort hclAqIdx, ushort h2so4Idx)
         {
             int cx = nh3Cell % width;
             int cy = nh3Cell / width;
@@ -325,35 +329,40 @@ namespace OniUtils
                 if (nMass <= MinMassKg) continue;
                 float nTemp = Grid.Temperature[nCell];
 
-                // A. NH3(g) + H2O(l) -> AmmoniaWater(25%) (< 100 °C)
-                // User rule: water excess => NH3 cell becomes AmmoniaWater, water cell keeps leftover water;
+                // A. NH3(g) + H2O / Polluted Water (l) -> AmmoniaWater(25%) (< 100 °C)
+                // User rule: water excess => NH3 cell becomes AmmoniaWater, water cell keeps leftover liquid;
                 //            NH3 excess   => water cell becomes AmmoniaWater, NH3 cell stays NH3.
-                if (nIdx == waterIdx && !SemiPermeableTileManager.IsSemiPermeableTile(nCell))
+                bool isDirty = nIdx == dirtyWaterIdx;
+                if ((nIdx == waterIdx || isDirty) && !SemiPermeableTileManager.IsSemiPermeableTile(nCell))
                 {
-                    float maxNH3ForWater = nMass * NH3PerWater;
+                    float effWater = isDirty ? nMass * SulfurChemistryReactions.DirtyWaterWaterFrac : nMass;
+                    float maxNH3ForWater = effWater * NH3PerWater;
                     bool waterExcess = maxNH3ForWater >= nh3Mass - MinMassKg;
                     float usedNH3 = waterExcess ? nh3Mass : maxNH3ForWater;
                     float usedWater = usedNH3 * WaterPerNH3;
+                    float usedLiq = isDirty ? usedWater / SulfurChemistryReactions.DirtyWaterWaterFrac : usedWater;
                     if (usedNH3 <= MinMassKg || usedWater <= MinMassKg) continue;
 
-                    float mixTemp = SulfurChemistryReactions.CalculateMixedTemperature(usedWater, shcWater, nTemp, usedNH3, shcNH3, nh3Temp);
+                    float mixTemp = SulfurChemistryReactions.CalculateMixedTemperature(
+                        usedLiq, isDirty ? shcDirtyWater : shcWater, nTemp, usedNH3, shcNH3, nh3Temp);
                     if (mixTemp >= NitrogenChemistryElements.AmmoniaWaterDecompTempK) continue;
 
                     float prodMass = usedWater + usedNH3;
+                    SimHashes liqHash = isDirty ? SimHashes.DirtyWater : SimHashes.Water;
                     byte wDiseaseIdx = Grid.DiseaseIdx[nCell];
                     int wDiseaseCount = Grid.DiseaseCount[nCell];
-                    int keptDisease = waterExcess ? Mathf.RoundToInt(wDiseaseCount * Mathf.Clamp01((nMass - usedWater) / nMass)) : 0;
+                    int keptDisease = waterExcess ? Mathf.RoundToInt(wDiseaseCount * Mathf.Clamp01((nMass - usedLiq) / nMass)) : 0;
                     int movedDisease = wDiseaseCount - keptDisease;
 
                     if (waterExcess)
                     {
-                        float remWater = nMass - usedWater;
+                        float remLiq = nMass - usedLiq;
                         SimMessages.ReplaceElement(nh3Cell, NitrogenChemistryElements.AmmoniaWaterHash, CellEventLogger.Instance.ReceiveElementChanged,
                             prodMass, mixTemp, wDiseaseIdx, movedDisease);
-                        if (remWater > MinMassKg)
+                        if (remLiq > MinMassKg)
                         {
-                            SimMessages.ReplaceElement(nCell, SimHashes.Water, CellEventLogger.Instance.ReceiveElementChanged,
-                                remWater, nTemp, wDiseaseIdx, keptDisease);
+                            SimMessages.ReplaceElement(nCell, liqHash, CellEventLogger.Instance.ReceiveElementChanged,
+                                remLiq, nTemp, wDiseaseIdx, keptDisease);
                         }
                         else
                         {
@@ -374,6 +383,10 @@ namespace OniUtils
                         {
                             SimMessages.ReplaceElement(nh3Cell, SimHashes.Vacuum, CellEventLogger.Instance.ReceiveElementChanged, 0f, nh3Temp, byte.MaxValue, 0);
                         }
+                    }
+                    if (isDirty)
+                    {
+                        SulfurChemistryReactions.SpawnDirtFromDirtyWater(nCell, usedLiq, mixTemp);
                     }
                     ChemistryTickLock.LockCell(nh3Cell);
                     ChemistryTickLock.LockCell(nCell);

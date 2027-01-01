@@ -64,6 +64,12 @@ namespace OniUtils
 
             // Inert noble gas Argon (Solid Argon recolored from NaCN)
             new SolidAnimBinding(ArgonElements.SolidArgonHash,                      "oniutils_solid_solidargon_kanim"),
+
+            // Wood ash (recolored ash-grey pile)
+            new SolidAnimBinding(CalciumCarbonateElements.WoodAshHash,              "oniutils_solid_woodash_kanim"),
+
+            // Lead-acid electrode (cutout from x.jpeg)
+            new SolidAnimBinding(CalciumCarbonateElements.LeadAcidElectrodeHash,    "oniutils_solid_leadacidelectrode_kanim"),
         };
 
         [HarmonyPriority(Priority.Low)]
@@ -100,6 +106,8 @@ namespace OniUtils
             SetTileColor(CyanideChemistryElements.SolidHydrogenCyanideHash, new Color32(164, 206, 238, 255));
             SetTileColor(CyanideChemistryElements.SodiumCyanideHash, new Color32(168, 206, 232, 255));
             SetTileColor(ArgonElements.SolidArgonHash, ArgonElements.SolidArgonColor);
+            SetTileColor(CalciumCarbonateElements.WoodAshHash, CalciumCarbonateElements.WoodAshColor);
+            SetTileColor(CalciumCarbonateElements.LeadAcidElectrodeHash, CalciumCarbonateElements.LeadAcidElectrodeColor);
 
             Debug.Log($"[Oni-Utils] CustomSolidTextures applied: {applied}/{Bindings.Length} (missing={missing}).");
         }

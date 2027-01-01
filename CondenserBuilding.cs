@@ -92,6 +92,9 @@ namespace OniUtils
             def.ExhaustKilowattsWhenActive = 0f;
             def.SelfHeatKilowattsWhenActive = 0f;
             def.Floodable = false;
+            // Built-in +350 °C overheat buffer (75 °C + 350 °C = 425 °C + material bonus).
+            def.Overheatable = true;
+            def.OverheatTemperature = 348.15f + 350f;
 
             // Bottom row: Coolant Liquid In (-1, 0) -> Coolant Liquid Out (1, 0)
             def.InputConduitType = ConduitType.Liquid;

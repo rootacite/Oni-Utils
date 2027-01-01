@@ -69,6 +69,8 @@ namespace OniUtils
         public static ushort SulfuricAcidIdx { get; private set; } = ushort.MaxValue;
 
         public static ushort WaterIdx { get; private set; } = ushort.MaxValue;
+        public static ushort DirtyWaterIdx { get; private set; } = ushort.MaxValue;
+        public static ushort DirtIdx { get; private set; } = ushort.MaxValue;
         public static ushort OxygenIdx { get; private set; } = ushort.MaxValue;
         public static ushort SteamIdx { get; private set; } = ushort.MaxValue;
         public static ushort VacuumIdx { get; private set; } = ushort.MaxValue;
@@ -149,11 +151,16 @@ namespace OniUtils
             Strings.Add("STRINGS.ELEMENTS.SULFURICACIDICE.NAME", "硫酸冰");
             Strings.Add("STRINGS.ELEMENTS.SULFURICACIDICE.DESC",
                 "冷却至 3 °C 以下凝固的深鹅黄色硫酸晶体，升温至 3 °C 以上融化回<b>硫酸</b>。");
+
+            if (!Strings.TryGet("STRINGS.MISC.TAGS.SULFURICACID", out _))
+            {
+                Strings.Add("STRINGS.MISC.TAGS.SULFURICACID", "硫酸");
+            }
         }
 
         public static bool EnsureIndices()
         {
-            if (indicesReady && SulfurDioxideIdx != ushort.MaxValue && WaterIdx != ushort.MaxValue)
+            if (indicesReady && SulfurDioxideIdx != ushort.MaxValue && WaterIdx != ushort.MaxValue && DirtyWaterIdx != ushort.MaxValue)
             {
                 return true;
             }
@@ -169,6 +176,8 @@ namespace OniUtils
             SulfurousAcidIdx = ElementLoader.GetElementIndex(SulfurousAcidHash);
             SulfuricAcidIdx = ElementLoader.GetElementIndex(SulfuricAcidHash);
             WaterIdx = ElementLoader.GetElementIndex(SimHashes.Water);
+            DirtyWaterIdx = ElementLoader.GetElementIndex(SimHashes.DirtyWater);
+            DirtIdx = ElementLoader.GetElementIndex(SimHashes.Dirt);
             OxygenIdx = ElementLoader.GetElementIndex(SimHashes.Oxygen);
             SteamIdx = ElementLoader.GetElementIndex(SimHashes.Steam);
             VacuumIdx = ElementLoader.GetElementIndex(SimHashes.Vacuum);
@@ -180,6 +189,8 @@ namespace OniUtils
                 && SulfurousAcidIdx != ushort.MaxValue
                 && SulfuricAcidIdx != ushort.MaxValue
                 && WaterIdx != ushort.MaxValue
+                && DirtyWaterIdx != ushort.MaxValue
+                && DirtIdx != ushort.MaxValue
                 && OxygenIdx != ushort.MaxValue
                 && SteamIdx != ushort.MaxValue
                 && VacuumIdx != ushort.MaxValue;

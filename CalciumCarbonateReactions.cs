@@ -1079,25 +1079,28 @@ namespace OniUtils
             // 5. NaOH(s) natural dissolution, carbonation, and neutralization
             if (solidHash == ChlorAlkaliElements.SodiumHydroxideHash)
             {
-                if (tIdx == waterIdx)
+                bool isDirtyWater = tIdx == SulfurChemistryElements.DirtyWaterIdx;
+                if (tIdx == waterIdx || isDirtyWater)
                 {
-                    float usedS = Mathf.Min(solidMass, tMass * NaOHSolidPerWater);
+                    float effWater = isDirtyWater ? tMass * SulfurChemistryReactions.DirtyWaterWaterFrac : tMass;
+                    float usedS = Mathf.Min(solidMass, effWater * NaOHSolidPerWater);
                     float usedW = usedS * WaterPerNaOHSolid;
-                    float remW = Mathf.Max(0f, tMass - usedW);
+                    float usedLiq = isDirtyWater ? usedW / SulfurChemistryReactions.DirtyWaterWaterFrac : usedW;
+                    float remLiq = Mathf.Max(0f, tMass - usedLiq);
                     if (usedS < MinMassKg || usedW < MinMassKg) return false;
 
                     float prodMass = usedS + usedW;
                     float qExo = usedS * NaOHDissolveHeatKDTUPerKg;
                     float baseMix = SulfurChemistryReactions.CalculateMixedTemperature(
-                        remW > MinMassKg ? tMass : usedW, shcWater, tTemp, usedS, shcNaOHSolid, solidTemp);
-                    float cap = prodMass * shcNaOHAq + (remW > MinMassKg ? remW * shcWater : 0f);
+                        remLiq > MinMassKg ? tMass : usedLiq, shcWater, tTemp, usedS, shcNaOHSolid, solidTemp);
+                    float cap = prodMass * shcNaOHAq + (remLiq > MinMassKg ? remLiq * shcWater : 0f);
                     float outTemp = baseMix + qExo / Mathf.Max(0.001f, cap);
                     if (outTemp >= ChlorAlkaliElements.NaOHSolutionBoilTempK) return false;
 
-                    if (remW > MinMassKg)
+                    if (remLiq > MinMassKg)
                     {
-                        SimMessages.ReplaceElement(targetCell, SimHashes.Water, CellEventLogger.Instance.ReceiveElementChanged,
-                            remW, outTemp, byte.MaxValue, 0);
+                        SimMessages.ReplaceElement(targetCell, isDirtyWater ? SimHashes.DirtyWater : SimHashes.Water, CellEventLogger.Instance.ReceiveElementChanged,
+                            remLiq, outTemp, byte.MaxValue, 0);
                         EmitLiquidParticle(targetCell, ChlorAlkaliElements.SodiumHydroxideSolutionIdx,
                             ChlorAlkaliElements.SodiumHydroxideSolutionHash, prodMass, outTemp);
                     }
@@ -1105,6 +1108,10 @@ namespace OniUtils
                     {
                         SimMessages.ReplaceElement(targetCell, ChlorAlkaliElements.SodiumHydroxideSolutionHash, CellEventLogger.Instance.ReceiveElementChanged,
                             prodMass, outTemp, byte.MaxValue, 0);
+                    }
+                    if (isDirtyWater)
+                    {
+                        SulfurChemistryReactions.SpawnDirtFromDirtyWater(targetCell, usedLiq, outTemp);
                     }
                     ChemistryTickLock.LockCell(targetCell);
                     usedSolid = usedS;

@@ -61,6 +61,7 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
   - [Semi-Permeable Tile (`半透砖`)](#semi-permeable-tile-半透砖)
   - [Distiller (`蒸馏器`), Condenser (`冷凝器`) & Crucible (`坩埚`)](#distiller-蒸馏器-condenser-冷凝器--crucible-坩埚)
   - [Cold Storage (`冷库`)](#cold-storage-冷库)
+  - [Lead-Acid Smart Battery (`铅酸智能电池`)](#lead-acid-smart-battery-铅酸智能电池)
   - [Gypsum Medical Cast (`石膏固定`)](#gypsum-medical-cast-石膏固定)
 - [6. Debug Tools & Live Hot-Patch Bridge](#6-debug-tools--live-hot-patch-bridge)
   - [Debug-Mode Farm Plot Plant Selector](#debug-mode-farm-plot-plant-selector)
@@ -118,10 +119,11 @@ A comprehensive Quality-of-Life (QoL), visualization, automation, and building u
 | **Colony / Morale** | Reworked Mourning: event-driven `< 32`-tile LOS corpse discovery (`Shock → Cringe`), rest-time same-room contagion (`Disappointed`), once per `(Duplicant, corpse)` | `MourningReworkPatch.cs` |
 | **Bugfix** | Accurate Hit-Point Death Causes (`Overheating`, `Frozen`, `HitByHighEnergyParticle`, `Explosion`, `Combat`, `Generic`) | `DeathCauseFixPatch.cs` |
 | **Colony / Traits** | 11 isolated Special Duplicant Traits obtained via Skill Scrubber `改变特殊特性` mode (`2×` power & time, preserves skills) | `SpecialTraitsPatch.cs`, `ResetSkillsStationSpecialTraitPatch.cs` |
-| **Chemistry / Power** | Dual-fuel **Burner (`燃烧器`)**, **Aerosol Scrubber (`气溶器`, 21 recipes)**, dual-input **Electrolyzer**, dynamic-power **Kiln (`窑炉`)**, **Solid-Liquid Contactor (`固液接触器`, 14 recipes)**, **Molecular Forge** `HCN` bottle recipe, **Gold Amalgam** nerf (`-80%`) + `NaCN` lossless leaching, **67** custom elements (**25** custom solid KAnims, incl. debug-only inert **Argon**), waste → **Suspended Polluted Water (`悬浊污染水`)**, submerged vent absorption, `SO3` hydration & acid/alkali metal corrosion (`H2SO4`/`HCl`/`NaOH(aq)` → `H2`) | `BurnerReworkPatch.cs`, `SulfurChemistry*.cs`, `ChlorAlkali*.cs`, `CalciumCarbonate*.cs`, `NitrogenChemistry*.cs`, `SuspendedDirtyWaterPatch.cs`, `CyanideChemistry*.cs`, `ArgonElements.cs`, `AcidCorrosionPatch.cs`, `CustomSolidTexturesPatch.cs`, `CustomElementCodexFixPatch.cs` |
+| **Chemistry / Power** | Dual-fuel **Burner (`燃烧器`)**, **Aerosol Scrubber (`气溶器`, 25 recipes)**, dual-input **Electrolyzer** (`3×` Brine speed), dynamic-power **Kiln (`窑炉`, gas pipe output, rust reduction & wood-ash calcination)**, **Solid-Liquid Contactor (`固液接触器`, 16 recipes incl. kraft pulping & ash leaching)**, **Glass Forge** soda-lime 100% lossless recipe, **Metal Refinery** quicklime Steel recipe, **Molecular Forge** `HCN` bottle recipe, **Gold Amalgam** nerf (`-80%`) + `NaCN` lossless leaching, **69** custom elements (**27** custom solid KAnims, incl. debug-only inert **Argon**, **WoodAsh** & **LeadAcidElectrode**), coal/gas/petroleum generators emitting **`SO2`**, **Suspended Polluted Water (`悬浊污染水`)**, `DirtyWater` dissolution (`SO2`/`SO3`/`HCl`/`NH3`/`NaOH` → acid/base + `5%` `Dirt`), submerged vent absorption, `SO3` hydration & acid/alkali metal corrosion (`H2SO4`/`HCl`/`NaOH(aq)` → `H2`); **Gypsum** buildable in drywall/tiles/sculptures with `2×` decor | `BurnerReworkPatch.cs`, `SulfurChemistry*.cs`, `ChlorAlkali*.cs`, `CalciumCarbonate*.cs`, `NitrogenChemistry*.cs`, `SuspendedDirtyWaterPatch.cs`, `CyanideChemistry*.cs`, `ArgonElements.cs`, `GeneratorSulfurEmissionsPatch.cs`, `AcidCorrosionPatch.cs`, `CustomSolidTexturesPatch.cs`, `CustomElementCodexFixPatch.cs` |
 | **Building / Fluids** | **Semi-Permeable Tile (`半透砖`)**: liquid-permeable, gas-impermeable, 47-state 8-bit auto-connecting translucent tile (`50 kg` Refined Metal + `50 kg` Plastic); blocks gas-liquid reactions inside & captures falling/emitted liquids from buildings above | `SemiPermeableTile.cs`, `tools/generate_semipermeable_tile_kanim.py`, `anim/` |
-| **Thermal / Refining** | Adjustable **Distiller (`蒸馏器`, `320–4096 W`, germ-free gas)**, unpowered **Condenser (`冷凝器`)** & **Crucible (`坩埚`, `800 W`, solid conduit → liquid conduit, stops on blocked output)** with animated KAnims & auto-edge blueprints | `DistillerBuilding.cs`, `CondenserBuilding.cs`, `CrucibleBuilding.cs`, `tools/generate_distiller_kanim.py`, `tools/generate_condenser_kanim.py`, `tools/generate_crucible_kanim.py`, `anim/` |
-| **Storage / Thermal** | **Cold Storage (`冷库`, `3×3`, `50 t`, `0 W`)**: `200 kg` displacement-flow coolant vault (supports solids, food, liquid & gas bottles), optional `5 kg` gas atmosphere, `3 s` door-open leak (`≤ 5 kg/tile`) & sealed Auto-Sweeper access | `ColdStorageBuilding.cs`, `tools/generate_coldstorage_kanim.py`, `anim/` |
+| **Thermal / Refining** | Adjustable **Distiller (`蒸馏器`, `320–4096 W`, germ-free gas, `+350 °C` overheat buff)**, unpowered **Condenser (`冷凝器`, `+350 °C` overheat buff)** & **Crucible (`坩埚`, `800 W`, solid conduit → liquid conduit, stops on blocked output)** with animated KAnims & auto-edge blueprints | `DistillerBuilding.cs`, `CondenserBuilding.cs`, `CrucibleBuilding.cs`, `tools/generate_distiller_kanim.py`, `tools/generate_condenser_kanim.py`, `tools/generate_crucible_kanim.py`, `anim/` |
+| **Storage / Thermal** | **Cold Storage (`冷库`, `3×3`, `50 t`, `0 W`)**: `200 kg` displacement-flow coolant vault (supports solids, food, liquid & gas bottles), optional `5 kg` gas atmosphere, `45×` ForceConduction heat exchange, `3 s` door-open leak (`≤ 5 kg/tile`), sealed Auto-Sweeper access & Automatable side-screen manual-operation toggle | `ColdStorageBuilding.cs`, `tools/generate_coldstorage_kanim.py`, `anim/` |
+| **Power** | **Lead-Acid Smart Battery (`铅酸智能电池`)**: `2×2` Smart Battery skin built from `200 kg` Copper + `500 kg` Lead-Acid Electrode (`铅酸电极`) + `350 kg` bottled Sulfuric Acid; `-65%` leak, `+1000%` capacity (`220 kJ`); electrode crafted at `工作台` (`70 kg Lead + 30 kg Plastic → 100 kg`) | `LeadAcidBatteryBuilding.cs` |
 | **Medical** | **Gypsum Cast (`石膏固定`)**: injured Duplicants receive auto-delivered `5 kg Gypsum` for `+50%` HP recovery | `GypsumMedicalPatch.cs` |
 | **Debug / Dev** | Debug-mode docked UI on farm plots to plant, mature, or clear compatible crops | `DebugPlotPlantPanel.cs` |
 | **Debug / Dev** | Debug-mode docked UI on living Duplicants to toggle sicknesses (incl. debug-only **`尿频`**), advance progress (`+0.25` cycle), cure all, set Bladder to **`99%`**, or set Calories to **`200 kcal`** | `DebugDupeSicknessPanel.cs`, `FrequentUrinationSickness.cs` |
@@ -763,7 +765,7 @@ Adds 11 opt-in special traits (`SpecialTraitsPatch.cs`, `ResetSkillsStationSpeci
 
 ### Burner, Sulfur, Chlor-Alkali, Calcium, Nitrogen & Cyanide Chemistry
 
-Extends ONI with **67 real custom elements** (with complete solid/liquid/gas phase-change chains, **25 custom solid KAnim sprites**, and full Codex entry lookup from both tiles and debris/bottles), contact reactions, thermal decompositions, submerged gas-vent absorption, mass-consuming corrosive/toxic hazards, and reworked/extended industrial buildings (`BurnerReworkPatch.cs`, `SulfurChemistry*.cs`, `ChlorAlkali*.cs`, `CalciumCarbonate*.cs`, `NitrogenChemistry*.cs`, `SuspendedDirtyWaterPatch.cs`, `CyanideChemistry*.cs`, `ArgonElements.cs`).
+Extends ONI with **69 real custom elements** (with complete solid/liquid/gas phase-change chains, **27 custom solid KAnim sprites**, and full Codex entry lookup from both tiles and debris/bottles), contact reactions, thermal decompositions, submerged gas-vent absorption, mass-consuming corrosive/toxic hazards, and reworked/extended industrial buildings (`BurnerReworkPatch.cs`, `SulfurChemistry*.cs`, `ChlorAlkali*.cs`, `CalciumCarbonate*.cs`, `NitrogenChemistry*.cs`, `SuspendedDirtyWaterPatch.cs`, `CyanideChemistry*.cs`, `ArgonElements.cs`, `GeneratorSulfurEmissionsPatch.cs`, `LeadAcidBatteryBuilding.cs`).
 
 #### Reworked & Extended Buildings
 
@@ -776,7 +778,7 @@ Extends ONI with **67 real custom elements** (with complete solid/liquid/gas pha
 - **Aerosol Scrubber (`气溶器`, formerly Carbon Skimmer / `CO2Scrubber`)**:
   - Checks only the gas inside the **sample cell `(0, 0)`** and the liquid arriving via its input pipe. Mismatched pairs block operation with the **`气液不匹配`** status item.
   - Uses separate input and output storages so reactive liquids never leak straight into the output pipe.
-  - Supported recipes (**21 total**; all except `CO2 + Water` also occur via direct gas-liquid contact):
+  - Supported recipes (**25 total**; all except `CO2 + Water` also occur via direct gas-liquid contact; `DirtyWater` variants treat it as `95%` water + `5%` dry mass, dropping `Dirt`):
     - `CO2 + Water` → `DirtyWater` (`0.300 : 1.000 → 1.000 kg/s`, scrubber only)
     - `SO2 + Water` → `SulfurousAcid` (`1.000 : 0.281 → 1.281 kg/s`)
     - `O2 + SulfurousAcid` → `SulfuricAcid` (`0.195 : 1.000 → 1.195 kg/s`)
@@ -798,18 +800,26 @@ Extends ONI with **67 real custom elements** (with complete solid/liquid/gas pha
     - `NH3(g) + SulfuricAcid` → `AmmoniumSulfate(s)` (pure solid byproduct, no liquid output)
     - `SO3(g) + AmmoniaWater` → `Water + AmmoniumSulfate(s)`
     - `HCN(g) + NaOH(aq)` → `Water + SodiumCyanide(s)` (`0.171 : 1.000 → 0.861 + 0.310 kg/s`)
+    - `SO2(g) + DirtyWater` → `SulfurousAcid + Dirt`
+    - `SO3(g) + DirtyWater` → `SulfuricAcid + Dirt`
+    - `HCl(g) + DirtyWater` → `HydrochloricAcid + Dirt`
+    - `NH3(g) + DirtyWater` → `AmmoniaWater(25%) + Dirt`
 - **Electrolyzer (`电解器`)**:
   - Retains standard **Water** electrolysis (`O2 + H2`) and preserves vanilla overpressure flood-fill behavior (`stop_at_liquid: true`, compatible with standard liquid-sealed Hydra SPOM builds).
-  - Adds **`30%` Brine** electrolysis (`1.0 kg/s Brine → 5.2 g/s H2 + 182.0 g/s Cl2` at `(0, 1)`, plus **`812.8 g/s` `25.26 wt%` NaOH Solution** leaked directly at `(0, 0)`).
+  - Adds **`30%` Brine** electrolysis (`3.0 kg/s` Brine — **3× faster** than Water electrolysis — → `15.51 g/s H2 + 545.97 g/s Cl2` at `(0, 1)`, plus **`2,438.5 g/s` `25.26 wt%` NaOH Solution** leaked directly at `(0, 0)`).
   - Explicitly rejects **Salt Water** and other liquids with vanilla wrong-element handling. Keeps `Floodable = true`, so mount it on mesh/airflow tiles when electrolyzing Brine.
 - **Kiln (`窑炉`)**:
-  - Gains a power input port (`(0, 0)`, without adding a logic power port) with recipe-dependent dynamic wattage:
-    - **Lime calcination (`100 kg Lime → CaO + CO2`)**: **`1,800 W`** (`40 s`), products heated to at least `900 °C`, `CO2` vented at `(0, 1)`.
-    - **Calcium Hydroxide calcination (`100 kg Ca(OH)2 → CaO + Steam`)**: **`1,200 W`** (`40 s`), products heated to at least `520 °C`, `Steam` vented at `(0, 1)`.
+  - Gains a power input port (`(0, 0)`, without adding a logic power port) with recipe-dependent dynamic wattage, and a **gas output conduit at `(1, 1)`** (registered on the Gas Vent overlay). Gas products no longer vent into the world: they buffer internally and exit through the gas conduit (`RequireOutputs` pauses operation when the output pipe is missing/blocked).
+    - **Lime calcination (`100 kg Lime → CaO + CO2`)**: **`1,800 W`** (`40 s`), products heated to at least `900 °C`, `CO2` piped out at `(1, 1)`.
+    - **Calcium Hydroxide calcination (`100 kg Ca(OH)2 → CaO + Steam`)**: **`1,200 W`** (`40 s`), products heated to at least `520 °C`, `Steam` piped out at `(1, 1)`.
+    - **Wood calcination (`100 kg WoodLog → 40 kg WoodAsh + 60 kg CO2`)**: **`120 W`** (`40 s`), `CO2` piped out at `(1, 1)`.
+    - **Rust reduction (`100 kg Rust + ~11.28 kg RefinedCarbon → ~69.94 kg Iron + ~41.34 kg CO2`)**: **`120 W`** (`40 s`, `2 Fe2O3 + 3 C → 4 Fe + 3 CO2`), `CO2` piped out at `(1, 1)`.
     - **All other Kiln recipes**: **`120 W`**.
+- **Glass Forge (`玻璃熔炉`, `GlassForge`)**:
+  - Retains vanilla `100 kg Sand → 25 kg Molten Glass` and adds a **100% lossless soda-lime glass** recipe: **`75 kg Sand + 15 kg Na2CO3 + 10 kg CaO → 100 kg Molten Glass`** (`40 s`).
 - **Solid-Liquid Contactor (`固液接触器`, formerly Emulsifier / `ChemicalRefinery`)**:
   - Retains all vanilla recipes plus `74.74 kg Water + 25.26 kg NaOH → 100 kg NaOH Solution (25.26 wt%)` (`40 s`; solid `NaOH` does not self-dissolve).
-  - Adds **14 stoichiometric recipes** (`CO2` vents at `(0, 1)`; `CaO` hydration applies real exotherm capped `≤ 520 °C`):
+  - Adds **16 stoichiometric recipes** (`CO2` vents at `(0, 1)`; `CaO` hydration applies real exotherm capped `≤ 520 °C`):
     - `Lime + HCl(aq) → CaCl2 + Water + CO2`
     - `Na2CO3 + HCl(aq) → Brine + Water + CO2`
     - `Na2CO3 + H2SO4 → Na2SO4 + Water + CO2`
@@ -824,8 +834,11 @@ Extends ONI with **67 real custom elements** (with complete solid/liquid/gas pha
     - `100 kg Urea + 527.32 kg NaOH(aq) → 176.48 kg Na2CO3(s) + 226.86 kg AmmoniaWater(25%) + 223.97 kg Water` (**Contactor only**, no open-world reaction)
     - `NH4Cl + NaOH(aq) → AmmoniaWater(25%) + Brine(30%) + Salt(s)` (precipitates excess `NaCl` past `30%` solubility)
     - `(NH4)2SO4 + NaOH(aq) → AmmoniaWater(25%) + Water + Na2SO4(s)`
+    - `100 kg WoodLog + 20 kg NaOH(aq) + 5 kg Na2SO4 → 5 kg ReedFiber + 120 kg Water` (**kraft pulping**)
+    - `100 kg WoodAsh + 150 kg Water → 50 kg Dirt + 200 kg Na2CO3(aq, 29.385 wt%)` (**wood ash leaching**)
 - **Crafting Station (`工作台`, `CraftingTable`)**:
   - Adds **`50 kg Urea + 50 kg Refined Phosphorus → 100 kg Fertilizer`** (`20 s`, lossless mass).
+  - Adds **`70 kg Lead + 30 kg Plastic → 100 kg Lead-Acid Electrode (铅酸电极)`** (`20 s`, used to build the Lead-Acid Smart Battery).
 - **Water Purifier (`净水器`) & Fertilizer Synthesizer (`肥料合成器`)**:
   - Accept **`SuspendedDirtyWater`** seamlessly alongside vanilla `DirtyWater`.
 - **Molecular Forge (`分子熔炉`, `SupermaterialRefinery`)**:
@@ -833,6 +846,12 @@ Extends ONI with **67 real custom elements** (with complete solid/liquid/gas pha
 - **Metal Refinery (`金属精炼器`) & Rock Crusher (`碎石机`) — Gold Amalgam Rework**:
   - Vanilla `GoldAmalgam` refining yield is cut by **`80%`** (Metal Refinery: `100 → 20 kg Gold`; Rock Crusher: `100 → 10 kg Gold + 50 kg Sand`).
   - **Metal Refinery only** adds cyanidation leaching: **`99 kg GoldAmalgam + 1 kg SodiumCyanide → 99 kg Gold`** (`40 s`, lossless). Rock Crusher does not support `NaCN` leaching.
+  - Vanilla **Steel** recipe ingredient changed from **`Lime`** to **`10 kg CalciumOxide (生石灰)`** (`70 kg Iron + 20 kg RefinedCarbon + 10 kg CaO → 100 kg Steel`).
+- **Polluting Generators — Sulfur Dioxide Emissions (`GeneratorSulfurEmissionsPatch.cs`)**:
+  - **Coal Generator (`Generator`)**: `20 g/s CO2 + 5 g/s SO2` (`1/4` of CO2).
+  - **Natural Gas Generator (`MethaneGenerator`)**: `45 g/s DirtyWater + 22.5 g/s CO2 + 22.5 g/s SO2` (stored and dispensed via its gas output pipe).
+  - **Petroleum Generator (`PetroleumGenerator`)**: `750 g/s DirtyWater + 250 g/s CO2 + 250 g/s SO2`.
+  - Unscrubbed `SO2` dissolves in water to `SulfurousAcid`, oxidizes with `O2` to `SulfuricAcid`, and corrodes metal buildings.
 - **Biological Waste Redirect (`SuspendedDirtyWaterPatch.cs`)**:
   - Flush Toilets, Wall Toilets, floor accidents, and airtight-suit accidents emit **`SuspendedDirtyWater`** (bionic `Gunk` and Outhouse `Polluted Dirt` are unchanged). Boiling or distilling at **`104 °C`** produces **`60% Steam + 20% Urea + 20% Dirt`**.
 
@@ -907,10 +926,12 @@ Extends ONI with **67 real custom elements** (with complete solid/liquid/gas pha
 | **氩气 (`Argon`)** | Gas | `250.0` (heaviest gas) | `0.520` | `0.0177` | `-185.9 °C` → Liquid Ar | — (inert, debug-only) |
 | **液氩 (`LiquidArgon`)** | Liquid | `250.0` / `1395` | `1.117` | `0.125` | `-189.3 °C` → Solid Ar | `-185.9 °C` → Gas Ar |
 | **固态氩 (`SolidArgon`)** | Solid | `250.0` / `1656` | `0.65` | `0.30` | — | `-189.3 °C` → Liquid Ar |
+| **草木灰 (`WoodAsh`)** | Solid | `100.0` / `1600` | `0.85` | `0.65` | — | — |
+| **铅酸电极 (`LeadAcidElectrode`)** | Solid | `200.0` / `1600` | `0.80` | `0.55` | — | — (crafted at `工作台`) |
 
 #### Custom Solid Element Sprites
 
-All **25 custom solid elements** have dedicated KAnim sprite packs (`anim/assets/oniutils_solid_*/`), wired in `CustomSolidTexturesPatch.cs`. Natural tiles retain vanilla `SolidChlorine` / `Salt` / `Lime` materials tinted to match each sprite.
+All **27 custom solid elements** have dedicated KAnim sprite packs (`anim/assets/oniutils_solid_*/`), wired in `CustomSolidTexturesPatch.cs`. Natural tiles retain vanilla `SolidChlorine` / `Salt` / `Lime` materials tinted to match each sprite.
 
 | Icon | Element | ID | Formula | Overview |
 | :---: | --- | --- | :---: | --- |
@@ -939,6 +960,8 @@ All **25 custom solid elements** have dedicated KAnim sprite packs (`anim/assets
 | <img src="docs/images/solids/solidhydrogencyanide.png" width="52" /> | **固态氰化氢** | `SolidHydrogenCyanide` | HCN | `-13.4 °C` 以下凝固的剧毒氰化氢晶体。 |
 | <img src="docs/images/solids/sodiumcyanide.png" width="52" /> | **氰化钠** | `SodiumCyanide` | NaCN | 由 HCN 与氢氧化钠溶液反应生成（熔点 `563.7 °C`）；金属精炼器独占 `99:1` 无损炼金。 |
 | <img src="docs/images/solids/solidargon.png" width="52" /> | **固态氩** | `SolidArgon` | Ar | `-189.3 °C` 以下凝固的惰性氩晶体（气态沉于所有气体最底层，仅调试可获取）。 |
+| <img src="docs/images/solids/woodash.png" width="52" /> | **草木灰** | `WoodAsh` | 灰分 | 木料在窑炉中煅烧得到的灰白色碱性灰烬；在固液接触器中浸出碳酸钠溶液并留下泥土。 |
+| <img src="docs/images/solids/leadacidelectrode.png" width="52" /> | **铅酸电极** | `LeadAcidElectrode` | Pb + Plastic | 在工作台用铅与塑料压合而成的电极组件，用于建造铅酸智能电池。 |
 
 #### World Reactions, Submerged Vents & Hazards
 
@@ -952,12 +975,16 @@ All **25 custom solid elements** have dedicated KAnim sprite packs (`anim/assets
   - **Exothermic acid-base neutralization**: `NaOH(aq)` reacts on contact with `HCl(aq)` (`→ Brine + Water`), `H2SO4` (`→ Water + Na2SO4 debris`), and `H2SO3` (`→ Water + Na2SO3 debris`), releasing heat (capped at `370 K`).
   - **Sodium Sulfite oxidation**: unstored `Na2SO3` debris absorbs adjacent `Oxygen` and oxidizes into inert `Na2SO4` debris (`2 Na2SO3 + O2 → 2 Na2SO4`).
   - **Submerged Gas Vent / High-Pressure Gas Vent absorption**:
-    - Venting `SO2` into `Water` (mixed temp `< 100 °C`), `NH3` into `Water` (mixed temp `< 100 °C`), or `O2` into `SulfurousAcid` absorbs directly into the liquid cell instead of overpressuring. Excess liquid is merged out into the connected pool (bounded 64-cell BFS); if the pool is sealed with no room for remaining liquid, or liquid runs out before the gas packet finishes, normal overpressure applies.
+    - Venting `SO2`, `SO3`, `HCl`, or `NH3` into `Water` or `DirtyWater` (mixed temp `< 100 °C` for `SO2`/`NH3`, `< 110 °C` for `HCl`, or below `600 °C` for exothermic `SO3`), or `O2` into `SulfurousAcid`, absorbs directly into the liquid cell instead of overpressuring. Excess liquid is merged out into the connected pool (bounded 64-cell BFS); if the pool is sealed with no room for remaining liquid, or liquid runs out before the gas packet finishes, normal overpressure applies.
+  - **Dissolution in Polluted Water (`DirtyWater`)**:
+    - **`SO2`**, **`SO3`** (gas/liquid/solid & packaged debris/bottles), **`HCl`** (gas), **`NH3`** (gas), and solid **`NaOH`** also dissolve in **`DirtyWater`** to form their corresponding acids/alkalis (`SulfurousAcid`, `SulfuricAcid`, `HydrochloricAcid`, `AmmoniaWater`, `NaOH(aq)`).
+    - Treated as **`95%` water + `5%` dry matter** (matching the Germ Filter's `DryMatterExtractRatio = 0.05`): the consumed `DirtyWater`'s `5%` dry mass precipitates directly in-place as **`Dirt` debris**, while the `95%` water portion reacts stoichiometrically (excess `DirtyWater` merges into neighboring `DirtyWater` cells).
   - **Nitrogen & cyanide contact reactions**:
     - `NH3(g) + H2O(l) → AmmoniaWater(25%)` (`< 100 °C`; water excess turns the **NH₃ cell** into AmmoniaWater and leaves spare water in the water cell; NH₃ excess turns the **water cell** into AmmoniaWater and keeps leftover NH₃).
     - `AmmoniaWater ≥ 100 °C → 25% NH3 + 75% Steam`; `HCl(g) + NH3(g) ⇌ NH4Cl(s)` (`338 °C` threshold, tiles & debris).
     - `HCl(aq) + NH3(g)`, `HCl(g) + NH3(aq)`, `HCl(aq) + NH3(aq)`, `H2SO4 + 2 NH3(g)`, `H2SO4 + 2 NH3(aq)`, and `SO3(g/l/s) + 2 NH3(aq)` form ammonium salts on contact; `NaOH(aq)` displaces `NH4Cl` and `(NH4)2SO4` back into `AmmoniaWater`.
     - `HCN(g) + NaOH(aq) → NaCN(s) + Water` on contact and in the Aerosol Scrubber.
+  - **Gypsum construction & decor**: **`Gypsum (石膏)`** is opened as a selectable material for **Drywall (`干板墙`)**, **Tiles (`砖块`)**, **Large Sculpting Block (`大型雕塑块`)**, and **Sculpting Block (`雕塑块`)**; `Gypsum` carries a `+100%` (`2×`) `Decor` material multiplier (`AttributeModifier("Decor", 1f, is_multiplier: true)`).
 - **Duplicant hazards**:
   - **`SO2`**, **`SO3` (gas)**, **`HCl` (gas)**, **`NH3` (gas)**, and **`AmmoniaWater`** irritate eyes/skin at Chlorine Gas rate (`1f`); **`HCN` (gas)** irritates at `2f`; **`SO3` (liquid)** irritates like corrosive liquids (`3f`).
   - **`HydrogenCyanide` (`氰化氢中毒`)**: **`7×7`**-bounded **4-connected BFS** detection area (radius `3`, seeded from feet and head) blocked by solid walls, closed airlocks, liquid locks, and semi-permeable tiles (airflow/mesh tiles and open doors pass). Triggers a top-left **`!!` threatening alert** (`DuplicantThreatening`). Unprotected exposure increases breath drain speed by **`+300%`** (`4×` total when also suffocating) **and simultaneously reduces `Breath` max capacity** (persisted; clamped `≥ 5`; recovers slowly at `0.5/s` outside the zone). Remaining exposed with `Breath ≤ 5` for **`1 s`** kills the Duplicant outright (death cause: **`中毒`**, preventing indefinite survival inside Oxygen + HCN). Blocked by airtight suits and transit tubes.
@@ -979,7 +1006,7 @@ All **25 custom solid elements** have dedicated KAnim sprite packs (`anim/assets
 Adds three thermal processing buildings under **Refining → Organic** (`Distiller` and `Condenser` unlocked by `Distillation`; `Crucible` unlocked by `Smelting`), each with animated KAnims (`working_pre` → `working_loop` → `working_pst`) and auto-extracted blueprint silhouettes generated via `tools/generate_distiller_kanim.py`, `tools/generate_condenser_kanim.py`, and `tools/generate_crucible_kanim.py`:
 
 - **Distiller (`OniUtils_Distiller`, `2×3`, Refined Metals)** (`DistillerBuilding.cs`):
-  - **Ports**: Liquid input `(0, 0)`, Gas output `(1, 2)`, Logic input `(1, 0)`, `FlipH`, `OverheatTemperature = 125 °C + material bonus`.
+  - **Ports**: Liquid input `(0, 0)`, Gas output `(1, 2)`, Logic input `(1, 0)`, `FlipH`, `OverheatTemperature = 475 °C + material bonus` (built-in **`+350 °C`** over its `125 °C` base).
   - **Adjustable power & heating**: side-screen slider from **`320 W` to `4,096 W`** (default **`960 W`** / **`4,064 kDTU/s`**, scaling linearly with wattage). Native `sim.dll` handles building-to-environment heat exchange directly, so surround it with insulated tiles to reduce heat loss.
   - **Uniform-bath chunked vaporization**: stores up to **`10 kg`** liquid (`1 kg` chunks, auto-merged by element). Heats the entire liquid bath uniformly to **`boiling point − 5 K`**, then boils the lowest-boiling-point chunk (up to **`+18 K`**, keeping distilled Urea below its `133 °C` melting point). Gas exits through the top pipe, higher-boiling liquid products stay in the bath, and solid residues (`NaOH`, `Na2CO3`, `Urea`, etc.) drop into the bottom drawer (stops accepting/running at **`300 kg`** solid capacity; uses standard storage priority rules so higher-priority Conveyor Loaders / Storage Bins pull residue out cleanly without equal-priority ping-pong).
   - **Germ-free gas output**: all gases emitted from the Distiller (both newly queued and already-pending packets) are strictly stripped of germs (`diseaseIdx = 255`, `diseaseCount = 0`).
@@ -987,7 +1014,7 @@ Adds three thermal processing buildings under **Refining → Organic** (`Distill
   - **Thermal decomposition support**: handles both phase-change boiling and chemistry decompositions (`H2SO4 → SO3 + Steam`, `Na2CO3(aq) → Steam + Na2CO3`, etc.).
   - **Animation pacing**: drives `off` / `on` / `working_pre` (frames `1–100`) → `working_loop` (`101–240`, `±3.2%` vertical breathing) → `working_pst` (`100→1` step 2) from the debounced `DistillerState` while keeping `operational.SetActive` tied strictly to actual heating wattage.
 - **Condenser (`OniUtils_Condenser`, `3×2`, Refined Metals)** (`CondenserBuilding.cs`):
-  - **Ports**: Coolant liquid input `(-1, 0)` → Coolant liquid output `(1, 0)`, Gas input `(-1, 1)`, Condensed liquid product output `(1, 1)`, Logic input `(0, 0)`, `FlipH`.
+  - **Ports**: Coolant liquid input `(-1, 0)` → Coolant liquid output `(1, 0)`, Gas input `(-1, 1)`, Condensed liquid product output `(1, 1)`, Logic input `(0, 0)`, `FlipH`, `OverheatTemperature = 425 °C + material bonus` (built-in **`+350 °C`** over its `75 °C` base).
   - **Zero-power heat exchanger**: accepts any liquid as coolant, buffering up to **`100 kg`** internally while keeping the coolant pipe moving at **`10 kg/s`** without blocking.
   - **Condensation rule**: stores up to **`1 kg`** gas; condenses and outputs liquid at **`boiling point − 10 K`** whenever the buffered coolant stays **below `boiling point − 10 K`** after absorbing the full cooling heat (excessively hot coolant flashes/bursts pipes natively).
   - **Animation pacing**: drives `off` / `on` / `working_pre` (frames `1–200`) → `working_loop` (`201–240`, `±2.6%` vertical breathing) → `working_pst` (`200→1` step 4) with a `1.5 s` idle debounce. The KAnim generator restricts chroma-key soft alpha/decontamination to the 3 px halo around pure background blue so the sky-blue coolant inside the glass cylinder stays 100% opaque.
@@ -1003,10 +1030,23 @@ Adds a passive, high-capacity thermal storage vault under **Base → Storage** (
 
 - **Construction**: `3×3`, **`50,000 kg` (`50 t`)** capacity, **`0 W`**, **`400 kg Steel + 200 kg Ceramic / SuperInsulator + 200 kg Plastic`**, `Overheatable = false`, `Floodable = false`.
 - **Ports**: required liquid coolant input `(-1, 0)` → output `(1, 0)` (`200 kg` internal buffer; once full, incoming liquid displaces existing coolant out and blocks intake if output is blocked), optional gas input `(0, 2)` (`5 kg` internal buffer), `FlipH`. Clears microgram packets (`≤ 1e-4 kg`) on all inputs.
-- **Thermal equilibration & in-vault phase changes**: every `0.2 s`, strictly conserves DTUs by equilibrating coolant, internal gas, and stored items (`T_eq = Σ(C·T) / Σ(C)`). If no coolant is present, gas and stored items still equilibrate with each other. Pure stored elements (debris, liquid bottles, gas canisters) undergo native `lowTemp` / `highTemp` phase transitions inside the vault with vanilla `3 K` hysteresis (e.g., cooled Liquid Phosphorus freezes into solid Phosphorus in place; byproduct ore conversions are preserved).
+- **Conductive heat exchange & in-vault phase changes**: every `0.2 s`, strictly conserves DTUs using actual element thermal conductivities with a **`45×`** conductivity boost and ONI `GameUtil.ForceConduction`-style mass scaling (no instant forced equilibration, and large piles/bottles are not choked to single-pebble speed):
+  - **Coolant ↔ Gas**: `k_eff = 45 × √(k_c · k_g) × min(m_c, m_g)`.
+  - **Gas ↔ Stored items**: `k_eff = 45 × min(k_g, k_i) × min(m_g, m_i)`.
+  - **Coolant ↔ Stored items**: passive floor/wall coil contact (`k_eff = 45 × min(k_c, k_i) × √min(m_c, m_i) × 0.0625`, matching vanilla `SimTemperatureTransfer.groundTransferScale`), so vacuum vaults still chill slowly while high-TC gases like Hydrogen remain clearly superior.
+  - Pure stored elements (debris, liquid bottles, gas canisters) undergo native `lowTemp` / `highTemp` phase transitions inside the vault with vanilla `3 K` hysteresis (e.g., cooled Liquid Phosphorus freezes into solid Phosphorus in place; byproduct ore conversions are preserved).
 - **Controlled atmosphere**: accepts standard storage, food, **liquid bottles**, and **gas canisters** (`STORAGEFILTERS.LIQUIDS` / `STORAGEFILTERS.GASES`); supports `UserNameable`, `Prioritizable`, `CopyBuildingSettings`, and Auto-Sweepers. While the internal gas buffer is non-empty, stored rottables evaluate preservation using that gas's atmosphere quality and `min(gasTemp, itemTemp)`; when empty, vanilla ambient-room behavior applies.
 - **Door & leakage rules**: Duplicant pickups and deposits open the vault doors immediately upon starting the interaction and keep them open for **`3.0 s`** after completion, venting internal gas at **`500 g/s`** into non-solid, non-liquid tiles strictly below **`5 kg/tile`** (overpressure cap prevents infinite high-pressure storage). Auto-Sweeper pickups and deposits keep the doors sealed and play a brief twitch animation.
+- **Manual-operation toggle**: Includes vanilla `Automatable` (`Automatable Storage` side screen, **`允许人力操作`** checkbox, default enabled). Unchecking it (**禁止人力操作**) blocks Duplicant fetch/deliver chores, Duplicant food/edible pickup, and manual `清空库存`, while Auto-Sweepers remain fully functional.
 - **KAnim**: animated `oniutils_coldstorage_kanim` generated by `tools/generate_coldstorage_kanim.py` (`opening` / `closing`, `twitch_closed` / `twitch_open`, blueprint `place`, `ui`).
+
+### Lead-Acid Smart Battery (`铅酸智能电池`)
+
+Adds a heavy-duty smart battery under **Power → Batteries** (right after `BatterySmart`, in the same tech tree node) (`LeadAcidBatteryBuilding.cs`):
+
+- **Specs & skin**: `2×2`, `60 HP`, `0.5 kDTU/s` self-heat, `smartbattery_kanim` (Smart Battery visuals & logic output port), no idle power draw.
+- **Materials**: requires **`200 kg` Copper** (Copper only), **`500 kg` Lead-Acid Electrode (`铅酸电极`, crafted at `工作台` from `70 kg Lead + 30 kg Plastic → 100 kg`)**, and **`350 kg` Sulfuric Acid** (`SulfuricAcid` bottled liquid). `SulfuricAcid` is permitted in the build material selector via a `MaterialSelector.GetValidMaterials` + `Recipe.Ingredient.GetElementOptions` patch (delivered by Duplicants as bottled `SulfuricAcid`).
+- **Effects**: leak **`-65%`** (`joulesLostPerSecond = (2/3) × 0.35 ≈ 0.233 J/s`) and capacity **`+1000%`** (**`220,000 J`** = `20,000 J × 11`).
 
 ### Semi-Permeable Tile (`半透砖`)
 
@@ -1074,7 +1114,7 @@ dotnet build Oni-Utils.csproj
 The `DeployToONI` MSBuild target automatically copies:
 - `Oni-Utils.dll`
 - `mod.yaml` and `mod_info.yaml`
-- `anim/**/*` (8 spliced extended-bridge KAnim packages + `oniutils_germfilter`, `oniutils_distiller`, `oniutils_condenser`, `oniutils_crucible`, `oniutils_coldstorage`, `oniutils_semipermeabletile`, and 25 `oniutils_solid_*` element sprite packs)
+- `anim/**/*` (8 spliced extended-bridge KAnim packages + `oniutils_germfilter`, `oniutils_distiller`, `oniutils_condenser`, `oniutils_crucible`, `oniutils_coldstorage`, `oniutils_semipermeabletile`, and 27 `oniutils_solid_*` element sprite packs)
 
 into:
 
@@ -1179,11 +1219,13 @@ Oni-Utils/
 ├── ChlorAlkaliElements.cs            # Chlorine Water, HCl (x4), NaOH (x4), Na2SO4 (x3) & Na2SO3 (x3) elements
 ├── ChlorAlkaliReactions.cs           # Sterilization, gas-liquid reactions, neutralization, boiling & Na2SO3 oxidation
 ├── ChlorAlkaliHazards.cs             # HCl irritation & corrosive liquid damage (1 kg/HP) / death causes
-├── ChlorAlkaliBuildings.cs           # Aerosol Scrubber (21 recipes), dual-input Electrolyzer (Hydra-safe) & NaOH dissolution
+├── ChlorAlkaliBuildings.cs           # Aerosol Scrubber (25 recipes), dual-input Electrolyzer (Hydra-safe, 3× Brine) & NaOH dissolution
 ├── AcidCorrosionPatch.cs             # H2SO4/HCl/NaOH(aq) metal corrosion (4 HP/s buildings, 4%/s tiles/debris, 0 HP destroy) & H2 emission
-├── CalciumCarbonateElements.cs       # CaO (x3), Ca(OH)2, Na2CO3(aq), Na2CO3 Ice, Na2CO3 (x3), CaCl2 (x3) & Gypsum (x3) elements
+├── CalciumCarbonateElements.cs       # CaO (x3), Ca(OH)2, Na2CO3(aq), Na2CO3 Ice, Na2CO3 (x3), CaCl2 (x3), Gypsum (x3), WoodAsh & LeadAcidElectrode
 ├── CalciumCarbonateReactions.cs      # Calcination, carbonation, solid-gas, acid-carbonate & debris contact reactions
-├── CalciumCarbonateBuildings.cs      # Dynamic-power Kiln & Solid-Liquid Contactor (14 stoichiometric recipes)
+├── CalciumCarbonateBuildings.cs      # Dynamic-power Kiln (gas pipe + rust/wood recipes), Contactor (16 recipes), soda-lime glass, Steel CaO, Gypsum materials
+├── GeneratorSulfurEmissionsPatch.cs  # Coal / Natural Gas / Petroleum generator SO2 emissions
+├── LeadAcidBatteryBuilding.cs        # Lead-Acid Smart Battery (Copper/LeadAcidElectrode/SulfuricAcid, -65% leak, +1000% capacity), CraftingTable electrode recipe & liquid material selector hook
 ├── NitrogenChemistryElements.cs      # SuspendedDirtyWater, Urea (x3), NH3 (x3), NH3(aq)/Ice, (NH4)2SO4 (x3) & NH4Cl (x3)
 ├── NitrogenChemistryReactions.cs     # Waste boil, NH3 absorption/decomp, NH4Cl reversible reaction, acid/base & debris reactions
 ├── NitrogenChemistryBuildings.cs     # CraftingTable Urea fertilizer & Contactor Urea/ammonium salt displacement recipes
@@ -1193,13 +1235,13 @@ Oni-Utils/
 ├── CyanideChemistryReactions.cs      # HCN(g) + NaOH(aq) -> NaCN(s) + Water
 ├── CyanideChemistryBuildings.cs      # Molecular Forge HCN bottle recipe, GoldAmalgam -80% nerf & MetalRefinery NaCN leaching
 ├── ArgonElements.cs                  # Debug-only inert noble gas Argon (x3; molarMass = 250 sinks below all gases)
-├── CustomSolidTexturesPatch.cs       # Binds all 25 custom solid element KAnim sprite packs
+├── CustomSolidTexturesPatch.cs       # Binds all 27 custom solid element KAnim sprite packs
 ├── CustomElementCodexFixPatch.cs     # Resolves Codex links on custom element debris/bottles via numeric SimHashes ID
 ├── SemiPermeableTile.cs              # Liquid-permeable, gas-impermeable tile (47-state auto-connect, isolation & liquid capture)
-├── DistillerBuilding.cs              # Adjustable 320–4096 W Distiller (10 kg chunked bath, +18 K boil cap, germ-free gas)
-├── CondenserBuilding.cs              # Unpowered Condenser (100 kg coolant buffer, 10 kg/s passthrough, 1 kg gas)
+├── DistillerBuilding.cs              # Adjustable 320–4096 W Distiller (10 kg chunked bath, +18 K boil cap, germ-free gas, +350 °C overheat)
+├── CondenserBuilding.cs              # Unpowered Condenser (100 kg coolant buffer, 10 kg/s passthrough, 1 kg gas, +350 °C overheat)
 ├── CrucibleBuilding.cs               # 800 W Crucible (solid conduit in, liquid conduit out, halts on blocked output)
-├── ColdStorageBuilding.cs            # 3x3 50 t passive Cold Storage (200 kg coolant, bottles, 5 kg gas atmosphere, sealed sweeper access)
+├── ColdStorageBuilding.cs            # 3x3 50 t passive Cold Storage (200 kg coolant, 45× ForceConduction heat exchange, bottles, 5 kg gas atmosphere, Automatable toggle, sealed sweeper access)
 ├── GypsumMedicalPatch.cs             # Auto-delivered 5 kg Gypsum cast (+50% HP recovery while injured)
 ├── tools/
 │   ├── generate_bridge_kanims.py     # Splices vanilla bridge art into 8 custom KAnim packages
@@ -1214,7 +1256,7 @@ Oni-Utils/
 │   ├── inspect_routing.py            # Live HTTP telemetry inspector for SmartChoreRouter
 │   ├── test_debug_bridge.py          # Automated verification suite for the loopback debug bridge & hot-patcher
 │   └── hotpatch_test/                # Sample V1/V2/Broken hot-patch modules for verification
-├── anim/assets/                      # Generated bridge (span 2..5), germfilter, distiller, condenser, crucible, coldstorage, semipermeabletile & 25 solid KAnim packages
+├── anim/assets/                      # Generated bridge (span 2..5), germfilter, distiller, condenser, crucible, coldstorage, semipermeabletile & 27 solid KAnim packages
 └── docs/images/                      # Annotated README screenshots & solids/ icon sheet
 ```
 

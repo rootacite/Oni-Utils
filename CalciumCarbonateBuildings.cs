@@ -26,8 +26,15 @@ namespace OniUtils
 
         public static string KilnLimeRecipeId { get; private set; }
         public static string KilnCaOH2RecipeId { get; private set; }
+        public static string KilnRustRecipeId { get; private set; }
+        public static string KilnWoodAshRecipeId { get; private set; }
         public static string ContactorCaOHydrationRecipeId { get; private set; }
         public static readonly HashSet<string> ContactorCustomRecipeIds = new HashSet<string>();
+
+        private static Tag ResolveTag(Tag preferred, string fallbackId)
+        {
+            return preferred.IsValid ? preferred : TagManager.Create(fallbackId);
+        }
 
         public static void RegisterStrings()
         {
@@ -39,9 +46,21 @@ namespace OniUtils
             STRINGS.BUILDINGS.PREFABS.CHEMICALREFINERY.DESC = desc;
 
             Strings.Add("STRINGS.BUILDINGS.PREFABS.KILN.LIME_CALCINATION_DESC",
-                "消耗 1800 瓦电力，将石灰高温煅烧至 900 °C 分解为生石灰并原地逸散二氧化碳。");
+                "消耗 1800 瓦电力，将石灰高温煅烧至 900 °C 分解为生石灰，二氧化碳经气体输出管道排出。");
             Strings.Add("STRINGS.BUILDINGS.PREFABS.KILN.CAOH2_CALCINATION_DESC",
-                "消耗 1200 瓦电力，将氢氧化钙煅烧至 520 °C 脱水为生石灰并原地逸散蒸汽。");
+                "消耗 1200 瓦电力，将氢氧化钙煅烧至 520 °C 脱水为生石灰，蒸汽经气体输出管道排出。");
+            Strings.Add("STRINGS.BUILDINGS.PREFABS.KILN.WOOD_ASH_CALCINATION_DESC",
+                "将木料煅烧为草木灰，二氧化碳经气体输出管道排出。");
+            Strings.Add("STRINGS.BUILDINGS.PREFABS.KILN.RUST_REDUCTION_DESC",
+                "用精炼碳还原铁锈，得到精炼铁，二氧化碳经气体输出管道排出。");
+
+            Strings.Add("STRINGS.BUILDINGS.PREFABS.GLASSFORGE.SODALIME_GLASS_DESC",
+                "以沙子、纯碱与生石灰熔炼玻璃，总质量 100% 转化为熔融玻璃。");
+
+            Strings.Add("STRINGS.BUILDINGS.PREFABS.CHEMICALREFINERY.PULPING_DESC",
+                "用氢氧化钠溶液与硫酸钠蒸煮木料，分离出芦苇纤维与水。");
+            Strings.Add("STRINGS.BUILDINGS.PREFABS.CHEMICALREFINERY.ASH_LEACH_DESC",
+                "用水浸出草木灰中的可溶碱，生成碳酸钠溶液与泥土。");
 
             Strings.Add("STRINGS.BUILDINGS.PREFABS.CHEMICALREFINERY.LIME_HCL_DESC",
                 "石灰与盐酸反应生成氯化钙与水，并原地逸散二氧化碳。");
@@ -117,6 +136,65 @@ namespace OniUtils
                     nameDisplay = ComplexRecipe.RecipeNameDisplay.IngredientToResult,
                     fabricators = new List<Tag> { TagManager.Create("Kiln") },
                     sortOrder = 400
+                };
+            }
+
+            // Wood calcination: 100 kg WoodLog -> 40 kg WoodAsh + 60 kg CO2 (piped out)
+            const float woodInKg = 100f;
+            const float woodAshKg = 40f;
+            float woodCo2Kg = woodInKg - woodAshKg;
+            Tag woodAshTag = ResolveTag(CalciumCarbonateElements.WoodAshTag, CalciumCarbonateElements.WoodAshId);
+            ComplexRecipe.RecipeElement[] woodIn =
+            {
+                new ComplexRecipe.RecipeElement(SimHashes.WoodLog.CreateTag(), woodInKg)
+            };
+            ComplexRecipe.RecipeElement[] woodOut =
+            {
+                new ComplexRecipe.RecipeElement(woodAshTag, woodAshKg, ComplexRecipe.RecipeElement.TemperatureOperation.Heated),
+                new ComplexRecipe.RecipeElement(SimHashes.CarbonDioxide.CreateTag(), woodCo2Kg, ComplexRecipe.RecipeElement.TemperatureOperation.Heated)
+            };
+            KilnWoodAshRecipeId = ComplexRecipeManager.MakeRecipeID("Kiln", woodIn, woodOut);
+            if (ComplexRecipeManager.Get().GetRecipe(KilnWoodAshRecipeId) == null)
+            {
+                new ComplexRecipe(KilnWoodAshRecipeId, woodIn, woodOut)
+                {
+                    time = 40f,
+                    description = Strings.Get("STRINGS.BUILDINGS.PREFABS.KILN.WOOD_ASH_CALCINATION_DESC"),
+                    nameDisplay = ComplexRecipe.RecipeNameDisplay.IngredientToResult,
+                    fabricators = new List<Tag> { TagManager.Create("Kiln") },
+                    sortOrder = 500
+                };
+            }
+
+            // Rust reduction: 2 Fe2O3 + 3 C -> 4 Fe + 3 CO2
+            // 100 kg Rust + ~11.283 kg RefinedCarbon -> ~69.944 kg Iron + ~41.339 kg CO2 (piped out)
+            const float rustInKg = 100f;
+            const float mFe = 55.845f;
+            const float mO = 15.999f;
+            float mFe2O3 = 2f * mFe + 3f * mO;
+            float rustIronOutKg = rustInKg * (2f * mFe / mFe2O3);
+            float rustCo2OutKg = rustInKg * (1.5f * CalciumCarbonateElements.MolarMassCO2 / mFe2O3);
+            float rustCarbonInKg = (rustIronOutKg + rustCo2OutKg) - rustInKg;
+            ComplexRecipe.RecipeElement[] rustIn =
+            {
+                new ComplexRecipe.RecipeElement(SimHashes.Rust.CreateTag(), rustInKg),
+                new ComplexRecipe.RecipeElement(SimHashes.RefinedCarbon.CreateTag(), rustCarbonInKg)
+            };
+            ComplexRecipe.RecipeElement[] rustOut =
+            {
+                new ComplexRecipe.RecipeElement(SimHashes.Iron.CreateTag(), rustIronOutKg, ComplexRecipe.RecipeElement.TemperatureOperation.Heated),
+                new ComplexRecipe.RecipeElement(SimHashes.CarbonDioxide.CreateTag(), rustCo2OutKg, ComplexRecipe.RecipeElement.TemperatureOperation.Heated)
+            };
+            KilnRustRecipeId = ComplexRecipeManager.MakeRecipeID("Kiln", rustIn, rustOut);
+            if (ComplexRecipeManager.Get().GetRecipe(KilnRustRecipeId) == null)
+            {
+                new ComplexRecipe(KilnRustRecipeId, rustIn, rustOut)
+                {
+                    time = 40f,
+                    description = Strings.Get("STRINGS.BUILDINGS.PREFABS.KILN.RUST_REDUCTION_DESC"),
+                    nameDisplay = ComplexRecipe.RecipeNameDisplay.IngredientToResult,
+                    fabricators = new List<Tag> { TagManager.Create("Kiln") },
+                    sortOrder = 600
                 };
             }
         }
@@ -304,6 +382,133 @@ namespace OniUtils
                     new ComplexRecipe.RecipeElement(SimHashes.Water.CreateTag(), 36.737f, avg, storeElement: true)
                 },
                 30f, "STRINGS.BUILDINGS.PREFABS.CHEMICALREFINERY.CAOH2_H2SO4_DESC");
+
+            // 12. Kraft pulping: 100 kg WoodLog + 20 kg NaOH(aq) + 5 kg Na2SO4 -> 5 kg ReedFiber + 120 kg Water
+            AddContactorRecipe(
+                new[]
+                {
+                    new ComplexRecipe.RecipeElement(SimHashes.WoodLog.CreateTag(), 100f),
+                    new ComplexRecipe.RecipeElement(ChlorAlkaliElements.SodiumHydroxideSolutionTag, 20f),
+                    new ComplexRecipe.RecipeElement(ChlorAlkaliElements.SodiumSulfateTag, 5f)
+                },
+                new[]
+                {
+                    new ComplexRecipe.RecipeElement(BasicFabricConfig.ID.ToTag(), 5f, avg, storeElement: false),
+                    new ComplexRecipe.RecipeElement(SimHashes.Water.CreateTag(), 120f, avg, storeElement: true)
+                },
+                40f, "STRINGS.BUILDINGS.PREFABS.CHEMICALREFINERY.PULPING_DESC");
+
+            // 13. Wood ash leaching: 100 kg WoodAsh + 150 kg Water -> 50 kg Dirt + 200 kg Na2CO3(aq)
+            Tag woodAshTag = ResolveTag(CalciumCarbonateElements.WoodAshTag, CalciumCarbonateElements.WoodAshId);
+            AddContactorRecipe(
+                new[]
+                {
+                    new ComplexRecipe.RecipeElement(woodAshTag, 100f),
+                    new ComplexRecipe.RecipeElement(SimHashes.Water.CreateTag(), 150f)
+                },
+                new[]
+                {
+                    new ComplexRecipe.RecipeElement(SimHashes.Dirt.CreateTag(), 50f, avg, storeElement: false),
+                    new ComplexRecipe.RecipeElement(CalciumCarbonateElements.SodiumCarbonateSolutionTag, 200f, avg, storeElement: true)
+                },
+                40f, "STRINGS.BUILDINGS.PREFABS.CHEMICALREFINERY.ASH_LEACH_DESC");
+        }
+
+        internal static void RegisterSodaLimeGlassRecipe()
+        {
+            var melted = ComplexRecipe.RecipeElement.TemperatureOperation.Melted;
+            Tag sandTag = SimHashes.Sand.CreateTag();
+            Tag sodaTag = ResolveTag(CalciumCarbonateElements.SodiumCarbonateTag, CalciumCarbonateElements.SodiumCarbonateId);
+            Tag limeTag = ResolveTag(CalciumCarbonateElements.CalciumOxideTag, CalciumCarbonateElements.CalciumOxideId);
+            Tag glassTag = SimHashes.MoltenGlass.CreateTag();
+
+            // Soda-lime batch: 75 kg Sand + 15 kg Na2CO3 + 10 kg CaO -> 100 kg Molten Glass (100% lossless)
+            ComplexRecipe.RecipeElement[] inputs =
+            {
+                new ComplexRecipe.RecipeElement(sandTag, 75f),
+                new ComplexRecipe.RecipeElement(sodaTag, 15f),
+                new ComplexRecipe.RecipeElement(limeTag, 10f)
+            };
+            ComplexRecipe.RecipeElement[] outputs =
+            {
+                new ComplexRecipe.RecipeElement(glassTag, 100f, melted)
+            };
+            string id = ComplexRecipeManager.MakeRecipeID("GlassForge", inputs, outputs);
+            if (ComplexRecipeManager.Get().GetRecipe(id) == null)
+            {
+                new ComplexRecipe(id, inputs, outputs)
+                {
+                    time = 40f,
+                    description = Strings.Get("STRINGS.BUILDINGS.PREFABS.GLASSFORGE.SODALIME_GLASS_DESC"),
+                    nameDisplay = ComplexRecipe.RecipeNameDisplay.IngredientToResult,
+                    fabricators = new List<Tag> { TagManager.Create("GlassForge") },
+                    sortOrder = 200
+                };
+            }
+        }
+
+        internal static void PatchSteelRecipeToQuicklime()
+        {
+            Tag limeTag = SimHashes.Lime.CreateTag();
+            Tag steelTag = SimHashes.Steel.CreateTag();
+            Tag caoTag = ResolveTag(CalciumCarbonateElements.CalciumOxideTag, CalciumCarbonateElements.CalciumOxideId);
+            List<ComplexRecipe> recipes = ComplexRecipeManager.Get().recipes;
+            if (recipes == null)
+            {
+                return;
+            }
+            for (int i = 0; i < recipes.Count; i++)
+            {
+                ComplexRecipe r = recipes[i];
+                if (r == null || r.fabricators == null || !r.fabricators.Contains(MetalRefineryConfig.ID)) continue;
+                if (r.results == null || r.ingredients == null) continue;
+
+                bool makesSteel = false;
+                for (int j = 0; j < r.results.Length; j++)
+                {
+                    if (r.results[j].material == steelTag)
+                    {
+                        makesSteel = true;
+                        break;
+                    }
+                }
+                if (!makesSteel) continue;
+
+                for (int j = 0; j < r.ingredients.Length; j++)
+                {
+                    if (r.ingredients[j].material == limeTag)
+                    {
+                        r.ingredients[j] = new ComplexRecipe.RecipeElement(caoTag, r.ingredients[j].amount);
+                    }
+                }
+            }
+        }
+
+        internal static void AllowGypsumInBuildingDef(BuildingDef def)
+        {
+            if (def == null || def.MaterialCategory == null)
+            {
+                return;
+            }
+            string[] cats = (string[])def.MaterialCategory.Clone();
+            bool changed = false;
+            for (int i = 0; i < cats.Length; i++)
+            {
+                string c = cats[i];
+                if (string.IsNullOrEmpty(c) || c.Contains("Gypsum"))
+                {
+                    continue;
+                }
+                if (c.Contains("BuildableRaw") || c.Contains("BuildingWood"))
+                {
+                    cats[i] = c + "&Gypsum";
+                    changed = true;
+                }
+            }
+            if (changed)
+            {
+                def.MaterialCategory = cats;
+            }
         }
     }
 
@@ -368,6 +573,12 @@ namespace OniUtils
             __result.AddLogicPowerPort = false; // Kiln already defines logic port at (0, 1)
             __result.PowerInputOffset = new CellOffset(0, 0);
             __result.EnergyConsumptionWhenActive = CalciumCarbonateBuildings.KilnCaOH2PowerW;
+
+            // Gas output conduit (top-right (1, 1); power is (0, 0), logic is (0, 1))
+            __result.OutputConduitType = ConduitType.Gas;
+            __result.UtilityOutputOffset = new CellOffset(1, 1);
+            __result.ViewMode = OverlayModes.GasConduits.ID;
+            GeneratedBuildings.RegisterWithOverlay(OverlayScreen.GasVentIDs, KilnConfig.ID);
         }
     }
 
@@ -379,6 +590,17 @@ namespace OniUtils
             if (go == null) return;
             go.AddOrGet<KilnDynamicPowerController>();
             CalciumCarbonateBuildings.RegisterKilnRecipes();
+
+            ComplexFabricator fabricator = go.GetComponent<ComplexFabricator>();
+            if (fabricator != null && fabricator.outStorage != null)
+            {
+                fabricator.outStorage.allowItemRemoval = false;
+                ConduitDispenser dispenser = go.AddOrGet<ConduitDispenser>();
+                dispenser.storage = fabricator.outStorage;
+                dispenser.conduitType = ConduitType.Gas;
+                dispenser.elementFilter = null;
+                dispenser.alwaysDispense = true;
+            }
         }
     }
 
@@ -410,10 +632,11 @@ namespace OniUtils
                 return;
             }
 
+            bool isKiln = __instance.GetComponent<KilnDynamicPowerController>() != null;
             bool isKilnLime = !string.IsNullOrEmpty(CalciumCarbonateBuildings.KilnLimeRecipeId) && recipe.id == CalciumCarbonateBuildings.KilnLimeRecipeId;
             bool isKilnCaOH2 = !string.IsNullOrEmpty(CalciumCarbonateBuildings.KilnCaOH2RecipeId) && recipe.id == CalciumCarbonateBuildings.KilnCaOH2RecipeId;
             bool isContactor = CalciumCarbonateBuildings.ContactorCustomRecipeIds.Contains(recipe.id);
-            if (!isKilnLime && !isKilnCaOH2 && !isContactor)
+            if (!isKiln && !isContactor)
             {
                 return;
             }
@@ -450,20 +673,86 @@ namespace OniUtils
                     pe.Temperature = Mathf.Min(CalciumCarbonateElements.CaOH2DecompTempK, pe.Temperature + dT);
                 }
 
-                if (pe.Element.IsGas && Grid.IsValidCell(emitCell))
+                if (pe.Element.IsGas && (isKiln || Grid.IsValidCell(emitCell)))
                 {
-                    SimMessages.AddRemoveSubstance(
-                        emitCell,
-                        pe.ElementID,
-                        CellEventLogger.Instance.ExhaustSimUpdate,
-                        pe.Mass,
-                        pe.Temperature,
-                        pe.DiseaseIdx,
-                        pe.DiseaseCount);
+                    if (isKiln)
+                    {
+                        // Kiln no longer vents to the world: buffer gas into outStorage for its Gas Conduit output.
+                        Storage outStorage = __instance.outStorage;
+                        if (outStorage != null)
+                        {
+                            outStorage.AddGasChunk(pe.ElementID, pe.Mass, pe.Temperature, pe.DiseaseIdx, pe.DiseaseCount, keep_zero_mass: false);
+                        }
+                    }
+                    else
+                    {
+                        SimMessages.AddRemoveSubstance(
+                            emitCell,
+                            pe.ElementID,
+                            CellEventLogger.Instance.ExhaustSimUpdate,
+                            pe.Mass,
+                            pe.Temperature,
+                            pe.DiseaseIdx,
+                            pe.DiseaseCount);
+                    }
                     __result.RemoveAt(i);
                     Util.KDestroyGameObject(go);
                 }
             }
+        }
+    }
+
+    [HarmonyPatch(typeof(GlassForgeConfig), nameof(GlassForgeConfig.ConfigureBuildingTemplate))]
+    public static class GlassForgeConfig_SodaLimeGlass_Patch
+    {
+        public static void Postfix()
+        {
+            CalciumCarbonateBuildings.RegisterSodaLimeGlassRecipe();
+        }
+    }
+
+    [HarmonyPatch(typeof(MetalRefineryConfig), nameof(MetalRefineryConfig.ConfigureBuildingTemplate))]
+    public static class MetalRefineryConfig_SteelQuicklime_Patch
+    {
+        public static void Postfix()
+        {
+            CalciumCarbonateBuildings.PatchSteelRecipeToQuicklime();
+        }
+    }
+
+    [HarmonyPatch(typeof(ExteriorWallConfig), nameof(ExteriorWallConfig.CreateBuildingDef))]
+    public static class ExteriorWallConfig_GypsumMaterial_Patch
+    {
+        public static void Postfix(BuildingDef __result)
+        {
+            CalciumCarbonateBuildings.AllowGypsumInBuildingDef(__result);
+        }
+    }
+
+    [HarmonyPatch(typeof(TileConfig), nameof(TileConfig.CreateBuildingDef))]
+    public static class TileConfig_GypsumMaterial_Patch
+    {
+        public static void Postfix(BuildingDef __result)
+        {
+            CalciumCarbonateBuildings.AllowGypsumInBuildingDef(__result);
+        }
+    }
+
+    [HarmonyPatch(typeof(SculptureConfig), nameof(SculptureConfig.CreateBuildingDef))]
+    public static class SculptureConfig_GypsumMaterial_Patch
+    {
+        public static void Postfix(BuildingDef __result)
+        {
+            CalciumCarbonateBuildings.AllowGypsumInBuildingDef(__result);
+        }
+    }
+
+    [HarmonyPatch(typeof(SmallSculptureConfig), nameof(SmallSculptureConfig.CreateBuildingDef))]
+    public static class SmallSculptureConfig_GypsumMaterial_Patch
+    {
+        public static void Postfix(BuildingDef __result)
+        {
+            CalciumCarbonateBuildings.AllowGypsumInBuildingDef(__result);
         }
     }
 }
